@@ -761,6 +761,15 @@ export const updateTagihanStatus = async (tagihanId, status, actor, invoice) => 
   }
 };
 
+// Hapus tagihan permanen. Dipakai untuk koreksi salah input (mis. WB / nominal keliru).
+export const deleteTagihan = async (tagihanId, actor, invoice) => {
+  await deleteDoc(doc(db, "invoices", tagihanId));
+  await createAuditLog(actor, "DELETE", "TAGIHAN", tagihanId, {
+    nama: invoice?.nama,
+    jumlah: invoice?.jumlah,
+  });
+};
+
 // --- 9. MANAJEMEN TUGAS ---
 // Tugas menempel pada satu mapel; input inti judul + link file Google Drive.
 // mapelNama & paket didenormalisasi dari subjects saat pemanggil menyusun payload.

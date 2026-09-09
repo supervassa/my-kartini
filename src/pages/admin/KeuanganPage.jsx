@@ -7,7 +7,7 @@ import {
   where,
 } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faPlus } from "@fortawesome/free-solid-svg-icons";
+import { faPlus, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { db } from "../../config/firebase";
 import { useAuth } from "../../context/AuthContext";
 import DateField from "../../components/common/DateField";
@@ -16,6 +16,7 @@ import { formatTanggal } from "../../utils/tanggal";
 import {
   createTagihan,
   updateTagihanStatus,
+  deleteTagihan,
 } from "../../services/adminServices";
 
 const formatRupiah = (value) =>
@@ -32,6 +33,7 @@ const KeuanganPage = () => {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [processingId, setProcessingId] = useState(null);
+  const [filter, setFilter] = useState("SEMUA");
   const [form, setForm] = useState({
     wbId: "",
     nama: "",
@@ -101,6 +103,40 @@ const KeuanganPage = () => {
     }
   };
 
+  const handleDelete = async (item) => {
+    if (
+      !confirm(
+        `Hapus tagihan "${item.keterangan}" milik ${item.nama} (${formatRupiah(item.jumlah)})? Tindakan ini tidak dapat dibatalkan.`,
+      )
+    )
+      return;
+    setProcessingId(item.id);
+    try {
+      await deleteTagihan(item.id, currentUser, item);
+    } catch (err) {
+      alert("Gagal menghapus tagihan: " + err.message);
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  const lunasCount = tagihan.filter((t) => t.status === "LUNAS").length;
+  const belumLunasCount = tagihan.length - lunasCount;
+  const tagihanTampil =
+    filter === "SEMUA"
+      ? tagihan
+      : tagihan.filter((t) =>
+          filter === "LUNAS"
+            ? t.status === "LUNAS"
+            : t.status !== "LUNAS",
+        );
+
+  const filterTabs = [
+    { key: "SEMUA", label: "Semua", count: tagihan.length },
+    { key: "BELUM_LUNAS", label: "Belum Lunas", count: belumLunasCount },
+    { key: "LUNAS", label: "Lunas", count: lunasCount },
+  ];
+
   return (
     <section className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -119,6 +155,31 @@ const KeuanganPage = () => {
           <FontAwesomeIcon icon={faPlus} className="w-3.5 h-3.5" />
           <span>Tambah Tagihan</span>
         </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {filterTabs.map((tab) => (
+          <button
+            key={tab.key}
+            onClick={() => setFilter(tab.key)}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${
+              filter === tab.key
+                ? "bg-red-600 border-red-600 text-white shadow"
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            }`}
+          >
+            {tab.label}
+            <span
+              className={`ml-2 px-1.5 py-0.5 rounded-md text-xs ${
+                filter === tab.key
+                  ? "bg-white/20"
+                  : "bg-slate-100 dark:bg-slate-800"
+              }`}
+            >
+              {tab.count}
+            </span>
+          </button>
+        ))}
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
@@ -141,14 +202,16 @@ const KeuanganPage = () => {
                     Memuat data tagihan...
                   </td>
                 </tr>
-              ) : tagihan.length === 0 ? (
+              ) : tagihanTampil.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="text-center py-8 text-slate-400">
-                    Belum ada data tagihan.
+                    {tagihan.length === 0
+                      ? "Belum ada data tagihan."
+                      : "Tidak ada tagihan pada kelompok ini."}
                   </td>
                 </tr>
               ) : (
-                tagihan.map((t) => (
+                tagihanTampil.map((t) => (
                   <tr
                     key={t.id}
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/50"
@@ -173,15 +236,25 @@ const KeuanganPage = () => {
                       </span>
                     </td>
                     <td className="px-6 py-4">
-                      <button
-                        disabled={processingId === t.id}
-                        onClick={() => toggleLunas(t)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
-                      >
-                        {t.status === "LUNAS"
-                          ? "Tandai Belum Lunas"
-                          : "Tandai Lunas"}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          disabled={processingId === t.id}
+                          onClick={() => toggleLunas(t)}
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
+                        >
+                          {t.status === "LUNAS"
+                            ? "Tandai Belum Lunas"
+                            : "Tandai Lunas"}
+                        </button>
+                        <button
+                          disabled={processingId === t.id}
+                          onClick={() => handleDelete(t)}
+                          title="Hapus tagihan"
+                          className="px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950 disabled:opacity-60"
+                        >
+                          <FontAwesomeIcon icon={faTrash} className="w-3 h-3" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

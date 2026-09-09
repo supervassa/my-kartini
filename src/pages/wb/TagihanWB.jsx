@@ -15,6 +15,7 @@ const TagihanWB = () => {
   const { currentUser } = useAuth();
   const [tagihan, setTagihan] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("SEMUA");
 
   useEffect(() => {
     const q = query(
@@ -33,6 +34,22 @@ const TagihanWB = () => {
     (sum, t) => sum + (t.jumlah || 0),
     0,
   );
+
+  const tagihanTampil =
+    filter === "SEMUA"
+      ? tagihan
+      : tagihan.filter((t) =>
+          filter === "LUNAS" ? t.status === "LUNAS" : t.status !== "LUNAS",
+        );
+  const filterTabs = [
+    { key: "SEMUA", label: "Semua", count: tagihan.length },
+    { key: "BELUM_LUNAS", label: "Belum Lunas", count: belumLunas.length },
+    {
+      key: "LUNAS",
+      label: "Lunas",
+      count: tagihan.length - belumLunas.length,
+    },
+  ];
 
   return (
     <section className="space-y-6">
@@ -60,6 +77,31 @@ const TagihanWB = () => {
         </p>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {filterTabs.map((tab) => (
+          <button
+            key={tab.key}
+            onClick={() => setFilter(tab.key)}
+            className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${
+              filter === tab.key
+                ? "bg-red-600 border-red-600 text-white shadow"
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+            }`}
+          >
+            {tab.label}
+            <span
+              className={`ml-2 px-1.5 py-0.5 rounded-md text-xs ${
+                filter === tab.key
+                  ? "bg-white/20"
+                  : "bg-slate-100 dark:bg-slate-800"
+              }`}
+            >
+              {tab.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -78,14 +120,16 @@ const TagihanWB = () => {
                     Memuat data tagihan...
                   </td>
                 </tr>
-              ) : tagihan.length === 0 ? (
+              ) : tagihanTampil.length === 0 ? (
                 <tr>
                   <td colSpan="4" className="text-center py-8 text-slate-400">
-                    Belum ada tagihan.
+                    {tagihan.length === 0
+                      ? "Belum ada tagihan."
+                      : "Tidak ada tagihan pada kelompok ini."}
                   </td>
                 </tr>
               ) : (
-                tagihan.map((t) => (
+                tagihanTampil.map((t) => (
                   <tr
                     key={t.id}
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/50"

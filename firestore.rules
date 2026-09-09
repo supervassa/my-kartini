@@ -665,11 +665,12 @@ service cloud.firestore {
     }
 
     // WB boleh baca tagihan sendiri; hanya staff yang boleh membuat/mengubah status.
+    // Staff juga boleh menghapus tagihan (koreksi salah input WB / nominal).
     match /invoices/{invoiceId} {
       allow get, list: if isStaff() || (isSignedIn() && resource.data.wbId == request.auth.uid);
       allow create: if isStaff() && isValidInvoiceDoc(request.resource.data);
       allow update: if isValidInvoiceStatusUpdate();
-      allow delete: if false;
+      allow delete: if isStaff();
     }
 
     // Pendaftaran calon WB: dokumen di-key oleh Auth UID calon. Calon menulis sendiri
