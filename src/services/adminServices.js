@@ -761,6 +761,22 @@ export const updateTagihanStatus = async (tagihanId, status, actor, invoice) => 
   }
 };
 
+// Edit detail tagihan (WB, keterangan, nominal, jatuh tempo) tanpa mengubah status.
+export const updateTagihan = async (tagihanId, dataTagihan, actor) => {
+  await updateDoc(doc(db, "invoices", tagihanId), {
+    wbId: dataTagihan.wbId,
+    nama: dataTagihan.nama,
+    keterangan: dataTagihan.keterangan,
+    jumlah: dataTagihan.jumlah,
+    jatuhTempo: dataTagihan.jatuhTempo,
+    updatedAt: serverTimestamp(),
+  });
+  await createAuditLog(actor, "UPDATE", "TAGIHAN", tagihanId, {
+    nama: dataTagihan.nama,
+    jumlah: dataTagihan.jumlah,
+  });
+};
+
 // Hapus tagihan permanen. Dipakai untuk koreksi salah input (mis. WB / nominal keliru).
 export const deleteTagihan = async (tagihanId, actor, invoice) => {
   await deleteDoc(doc(db, "invoices", tagihanId));

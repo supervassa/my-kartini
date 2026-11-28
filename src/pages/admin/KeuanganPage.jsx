@@ -7,7 +7,7 @@ import {
   where,
 } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faPlus, faTrash } from "@fortawesome/free-solid-svg-icons";
+import { faPlus, faPen, faTrash } from "@fortawesome/free-solid-svg-icons";
 import { db } from "../../config/firebase";
 import { useAuth } from "../../context/AuthContext";
 import DateField from "../../components/common/DateField";
@@ -15,6 +15,7 @@ import SelectField from "../../components/common/SelectField";
 import { formatTanggal } from "../../utils/tanggal";
 import {
   createTagihan,
+  updateTagihan,
   updateTagihanStatus,
   deleteTagihan,
 } from "../../services/adminServices";
@@ -32,6 +33,8 @@ const KeuanganPage = () => {
   const [tagihan, setTagihan] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [processingId, setProcessingId] = useState(null);
   const [filter, setFilter] = useState("SEMUA");
   const [form, setForm] = useState({
@@ -41,6 +44,38 @@ const KeuanganPage = () => {
     jumlah: "",
     jatuhTempo: "",
   });
+
+  const emptyForm = {
+    wbId: "",
+    nama: "",
+    keterangan: "SPP Bulanan",
+    jumlah: "",
+    jatuhTempo: "",
+  };
+
+  const openCreateModal = () => {
+    setEditingId(null);
+    setForm(emptyForm);
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (t) => {
+    setEditingId(t.id);
+    setForm({
+      wbId: t.wbId || "",
+      nama: t.nama || "",
+      keterangan: t.keterangan || "",
+      jumlah: t.jumlah ?? "",
+      jatuhTempo: t.jatuhTempo || "",
+    });
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditingId(null);
+    setForm(emptyForm);
+  };
 
   useEffect(() => {
     const stopWB = onSnapshot(
@@ -69,21 +104,22 @@ const KeuanganPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
-      await createTagihan(
-        { ...form, jumlah: Number(form.jumlah) },
-        currentUser,
-      );
-      setForm({
-        wbId: "",
-        nama: "",
-        keterangan: "SPP Bulanan",
-        jumlah: "",
-        jatuhTempo: "",
-      });
-      setIsModalOpen(false);
+      const payload = { ...form, jumlah: Number(form.jumlah) };
+      if (editingId) {
+        await updateTagihan(editingId, payload, currentUser);
+      } else {
+        await createTagihan(payload, currentUser);
+      }
+      closeModal();
     } catch (err) {
-      alert("Gagal menambah tagihan: " + err.message);
+      alert(
+        `Gagal ${editingId ? "memperbarui" : "menambah"} tagihan: ` +
+          err.message,
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -149,7 +185,7 @@ const KeuanganPage = () => {
           </p>
         </div>
         <button
-          onClick={() => setIsModalOpen(true)}
+          onClick={openCreateModal}
           className="bg-red-600 hover:bg-red-700 text-white font-semibold px-4 py-2.5 rounded-xl text-sm shadow transition-all flex items-center justify-center space-x-2"
         >
           <FontAwesomeIcon icon={faPlus} className="w-3.5 h-3.5" />
@@ -248,6 +284,14 @@ const KeuanganPage = () => {
                         </button>
                         <button
                           disabled={processingId === t.id}
+                          onClick={() => openEditModal(t)}
+                          title="Edit tagihan"
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
+                        >
+                          <FontAwesomeIcon icon={faPen} className="w-3 h-3" />
+                        </button>
+                        <button
+                          disabled={processingId === t.id}
                           onClick={() => handleDelete(t)}
                           title="Hapus tagihan"
                           className="px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900 text-xs font-bold text-red-600 hover:bg-red-50 dark:hover:bg-red-950 disabled:opacity-60"
@@ -268,7 +312,7 @@ const KeuanganPage = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              Tambah Tagihan
+              {editingId ? "Edit Tagihan" : "Tambah Tagihan"}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-3">
               <div>
@@ -324,16 +368,17 @@ const KeuanganPage = () => {
               <div className="flex justify-end space-x-2 pt-3">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={closeModal}
                   className="px-4 py-2 text-sm text-slate-600 dark:text-slate-300 font-semibold"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700"
+                  disabled={saving}
+                  className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 disabled:opacity-60"
                 >
-                  Simpan
+                  {saving ? "Menyimpan..." : "Simpan"}
                 </button>
               </div>
             </form>

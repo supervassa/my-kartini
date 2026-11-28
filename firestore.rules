@@ -410,6 +410,19 @@ service cloud.firestore {
         && request.resource.data.status in ['LUNAS', 'BELUM_LUNAS']
         && isRecentServerTime(request.resource.data.updatedAt);
     }
+    // Edit detail tagihan oleh staff: boleh ubah WB/keterangan/nominal/jatuh tempo,
+    // tidak boleh menyentuh status maupun createdAt.
+    function isValidInvoiceEdit() {
+      let d = request.resource.data;
+      return isStaff()
+        && d.diff(resource.data).affectedKeys().hasOnly(['wbId', 'nama', 'keterangan', 'jumlah', 'jatuhTempo', 'updatedAt'])
+        && d.wbId is string && d.wbId.size() > 0
+        && d.nama is string && d.nama.size() > 0 && d.nama.size() <= 100
+        && d.keterangan is string && d.keterangan.size() > 0 && d.keterangan.size() <= 200
+        && d.jumlah is number && d.jumlah >= 0
+        && d.jatuhTempo is string && d.jatuhTempo.size() == 10
+        && isRecentServerTime(d.updatedAt);
+    }
     // --- NOTIFIKASI (in-app) ---
     // Model berbasis kanal: satu dokumen dibaca banyak orang lewat query
     // audiences array-contains-any (lihat src/hooks/useNotifications.js). Kanal broadcast
@@ -669,7 +682,7 @@ service cloud.firestore {
     match /invoices/{invoiceId} {
       allow get, list: if isStaff() || (isSignedIn() && resource.data.wbId == request.auth.uid);
       allow create: if isStaff() && isValidInvoiceDoc(request.resource.data);
-      allow update: if isValidInvoiceStatusUpdate();
+      allow update: if isValidInvoiceStatusUpdate() || isValidInvoiceEdit();
       allow delete: if isStaff();
     }
 
