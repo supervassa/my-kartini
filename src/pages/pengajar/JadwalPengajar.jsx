@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
+  faCalendarDays,
+  faCircleCheck,
+  faClock,
   faPlay,
   faStop,
-  faCircleCheck,
   faUsers,
 } from "@fortawesome/free-solid-svg-icons";
 import { db } from "../../config/firebase";
@@ -16,6 +18,8 @@ import {
 } from "../../services/pengajarServices";
 import { normalizeWBStatus } from "../../services/adminServices";
 import CaptureAttendanceModal from "../../components/common/CaptureAttendanceModal";
+import KalenderJadwal from "../../components/common/KalenderJadwal";
+import { HARI_BY_INDEX, sameDay } from "../../utils/kalender";
 
 const HARI_ORDER = [
   "Senin",
@@ -25,15 +29,6 @@ const HARI_ORDER = [
   "Jumat",
   "Sabtu",
   "Minggu",
-];
-const HARI_INDEX = [
-  "Minggu",
-  "Senin",
-  "Selasa",
-  "Rabu",
-  "Kamis",
-  "Jumat",
-  "Sabtu",
 ];
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -63,6 +58,7 @@ const JadwalPengajar = () => {
   const [checkedInIds, setCheckedInIds] = useState(new Set());
   const [checkedInSessionId, setCheckedInSessionId] = useState(null); // sessionId yang benar2 direpresentasikan checkedInIds saat ini
   const [stopping, setStopping] = useState(false);
+  const [terpilih, setTerpilih] = useState(() => new Date()); // tanggal di kalender mobile
   const finalizeAttempted = useRef(new Set());
 
   useEffect(() => {
@@ -165,7 +161,25 @@ const JadwalPengajar = () => {
     [jadwalSaya],
   );
 
-  const hariIni = HARI_INDEX[new Date().getDay()];
+  // Jadwal per nama hari, sudah urut jam mulai (untuk kalender & daftar harian mobile).
+  const perHari = useMemo(() => {
+    const map = {};
+    jadwalSaya.forEach((j) => {
+      if (!map[j.hari]) map[j.hari] = [];
+      map[j.hari].push(j);
+    });
+    Object.values(map).forEach((list) =>
+      list.sort((a, b) => (a.jamMulai || "").localeCompare(b.jamMulai || "")),
+    );
+    return map;
+  }, [jadwalSaya]);
+
+  const today = new Date();
+  const hariIni = HARI_BY_INDEX[today.getDay()];
+  const hariTerpilih = HARI_BY_INDEX[terpilih.getDay()];
+  const jadwalTerpilih = perHari[hariTerpilih] || [];
+  const terpilihHariIni = sameDay(terpilih, today);
+
   const sessionFor = (scheduleId) =>
     sessionsToday.find((s) => s.scheduleId === scheduleId);
   const rosterFor = (item) =>
@@ -271,61 +285,132 @@ const JadwalPengajar = () => {
   };
 
   return (
-    <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-          Jadwal Mengajar
-        </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Tap <span className="font-semibold">Mulai Mengajar</span> pada jadwal
-          hari ini untuk membuka presensi WB.
-        </p>
-      </div>
+    <>
+      {/* Desktop: jadwal dikelompokkan per hari */}
+      <section className="hidden md:block space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+            Jadwal Mengajar
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Tap <span className="font-semibold">Mulai Mengajar</span> pada jadwal
+            hari ini untuk membuka presensi WB.
+          </p>
+        </div>
 
-      {loading ? (
-        <p className="text-sm text-slate-400">Memuat jadwal...</p>
-      ) : grouped.length === 0 ? (
-        <p className="text-sm text-slate-400">
-          Belum ada jadwal mengajar untuk Anda. Hubungi admin jika ini keliru.
-        </p>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {grouped.map((g) => (
-            <div
-              key={g.hari}
-              className={`bg-white dark:bg-slate-900 rounded-2xl border shadow-sm overflow-hidden ${g.hari === hariIni ? "border-red-300 dark:border-red-500/40" : "border-slate-200 dark:border-slate-800"}`}
-            >
+        {loading ? (
+          <p className="text-sm text-slate-400">Memuat jadwal...</p>
+        ) : grouped.length === 0 ? (
+          <p className="text-sm text-slate-400">
+            Belum ada jadwal mengajar untuk Anda. Hubungi admin jika ini keliru.
+          </p>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {grouped.map((g) => (
               <div
-                className={`px-4 py-2.5 font-semibold text-sm text-white ${g.hari === hariIni ? "bg-red-600" : "bg-slate-700"}`}
+                key={g.hari}
+                className={`bg-white dark:bg-slate-900 rounded-2xl border shadow-sm overflow-hidden ${g.hari === hariIni ? "border-red-300 dark:border-red-500/40" : "border-slate-200 dark:border-slate-800"}`}
               >
-                {g.hari}
-                {g.hari === hariIni ? " · Hari Ini" : ""}
+                <div
+                  className={`px-4 py-2.5 font-semibold text-sm text-white ${g.hari === hariIni ? "bg-red-600" : "bg-slate-700"}`}
+                >
+                  {g.hari}
+                  {g.hari === hariIni ? " · Hari Ini" : ""}
+                </div>
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {g.items.map((item) => (
+                    <div key={item.id} className="px-4 py-3">
+                      <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm">
+                        {item.namaMapel}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {item.jamMulai} - {item.jamSelesai} · {item.paket}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setDetailItem(item)}
+                        className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                      >
+                        <FontAwesomeIcon icon={faUsers} className="w-3 h-3" />
+                        {rosterFor(item).length} WB · Detail
+                      </button>
+                      {renderAction(item)}
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {g.items.map((item) => (
-                  <div key={item.id} className="px-4 py-3">
-                    <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm">
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Mobile: kalender + jadwal hari terpilih */}
+      <section className="md:hidden space-y-5">
+        <KalenderJadwal
+          terpilih={terpilih}
+          onPilih={setTerpilih}
+          adaJadwalPada={(tgl) =>
+            perHari[HARI_BY_INDEX[tgl.getDay()]]?.length > 0
+          }
+        />
+
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+            {terpilihHariIni ? "Jadwal Hari Ini" : `Jadwal ${hariTerpilih}`}
+          </h2>
+          <span className="text-sm text-slate-400">
+            {jadwalTerpilih.length} sesi
+          </span>
+        </div>
+
+        {loading ? (
+          <p className="text-sm text-slate-400">Memuat jadwal...</p>
+        ) : jadwalTerpilih.length === 0 ? (
+          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-6 py-10 text-center text-sm text-slate-400">
+            <FontAwesomeIcon
+              icon={faCalendarDays}
+              className="w-6 h-6 mb-3 text-slate-300 dark:text-slate-600"
+            />
+            <p>Tidak ada kelas pada {hariTerpilih}.</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {jadwalTerpilih.map((item) => (
+              <article
+                key={item.id}
+                className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-4"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="w-10 h-10 shrink-0 rounded-2xl bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400 flex items-center justify-center">
+                    <FontAwesomeIcon icon={faCalendarDays} className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      <FontAwesomeIcon icon={faClock} className="w-3 h-3" />
+                      {item.jamMulai} - {item.jamSelesai}
+                    </p>
+                    <p className="font-bold text-slate-900 dark:text-white leading-snug">
                       {item.namaMapel}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {item.jamMulai} - {item.jamSelesai} · {item.paket}
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      {item.paket}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setDetailItem(item)}
-                      className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400"
-                    >
-                      <FontAwesomeIcon icon={faUsers} className="w-3 h-3" />
-                      {rosterFor(item).length} WB · Detail
-                    </button>
-                    {renderAction(item)}
                   </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailItem(item)}
+                  className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                >
+                  <FontAwesomeIcon icon={faUsers} className="w-3 h-3" />
+                  {rosterFor(item).length} WB · Detail
+                </button>
+                {renderAction(item)}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       {activeSchedule && (
         <CaptureAttendanceModal
@@ -409,7 +494,7 @@ const JadwalPengajar = () => {
           </div>
         </div>
       )}
-    </section>
+    </>
   );
 };
 

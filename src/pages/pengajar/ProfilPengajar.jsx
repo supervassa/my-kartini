@@ -10,6 +10,8 @@ const ProfilPengajar = () => {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [resetSent, setResetSent] = useState(false);
+  const initial =
+    (currentUser?.nama || "").trim().charAt(0).toUpperCase() || "P";
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -37,7 +39,22 @@ const ProfilPengajar = () => {
 
   return (
     <section className="space-y-6 max-w-xl">
-      <div>
+      {/* Mobile: kartu identitas */}
+      <div className="md:hidden flex items-center gap-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+        <div className="w-14 h-14 shrink-0 rounded-full bg-red-600 text-white font-bold text-xl flex items-center justify-center">
+          {initial}
+        </div>
+        <div className="min-w-0">
+          <p className="font-bold text-slate-900 dark:text-white truncate">
+            {currentUser?.nama}
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+            {currentUser?.email}
+          </p>
+        </div>
+      </div>
+
+      <div className="hidden md:block">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
           Profil Saya
         </h1>
@@ -46,7 +63,7 @@ const ProfilPengajar = () => {
         </p>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl md:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <p className="text-xs text-slate-400">Nama Lengkap</p>
@@ -106,7 +123,7 @@ const ProfilPengajar = () => {
         </form>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex items-center justify-between gap-4">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl md:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex items-center justify-between gap-4">
         <div>
           <p className="font-semibold text-slate-800 dark:text-slate-100">
             Ganti Password

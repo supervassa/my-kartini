@@ -3,15 +3,17 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faChartPie,
+  faHouse,
   faCalendarDays,
+  faChalkboardUser,
   faUser,
   faChevronLeft,
   faChevronRight,
-  faBars,
-  faXmark,
   faMagnifyingGlass,
   faRightFromBracket,
   faBell,
+  faEllipsis,
+  faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { signOut } from "firebase/auth";
 import { auth } from "../config/firebase";
@@ -20,18 +22,34 @@ import LogoPKBM from "../assets/logo.png";
 import ThemeToggle from "../components/common/ThemeToggle";
 import NotificationBell from "../components/common/NotificationBell";
 
+// Tab bawah mobile: Beranda, Notifikasi, [Jadwal Mengajar di tengah], Profil, Lainnya.
+const TAB_KIRI = [
+  { path: "/pengajar/dashboard", label: "Beranda", icon: faHouse },
+  { path: "/pengajar/notifikasi", label: "Notifikasi", icon: faBell },
+];
+const TAB_UTAMA = {
+  path: "/pengajar/jadwal",
+  label: "Jadwal Mengajar",
+  icon: faChalkboardUser,
+};
+const TAB_KANAN = [{ path: "/pengajar/profil", label: "Profil", icon: faUser }];
+// Beranda dan Jadwal di mobile punya header sendiri (sapaan dan kalender).
+const PATH_TANPA_APP_BAR = ["/pengajar/dashboard", "/pengajar/jadwal"];
+
 export const PengajarLayout = () => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const handleLogout = async () => {
+    setSheetOpen(false);
     await signOut(auth);
     navigate("/login", { replace: true });
   };
 
+  // Menu sidebar desktop.
   const navItems = [
     { path: "/pengajar/dashboard", label: "Dashboard", icon: faChartPie },
     {
@@ -44,6 +62,9 @@ export const PengajarLayout = () => {
   ];
 
   const isActive = (path) => location.pathname === path;
+  const showAppBar = !PATH_TANPA_APP_BAR.includes(location.pathname);
+  const pageTitle =
+    navItems.find((i) => isActive(i.path))?.label || "PKBM KARTINI";
   const displayName = currentUser?.nama || "Pengajar";
   const initials = displayName.trim().charAt(0).toUpperCase() || "P";
 
@@ -51,7 +72,6 @@ export const PengajarLayout = () => {
     <Link
       key={item.path}
       to={item.path}
-      onClick={() => setSidebarOpen(false)}
       title={collapsed ? item.label : undefined}
       className={`flex items-center ${collapsed ? "justify-center" : "space-x-3"} px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
         isActive(item.path)
@@ -64,21 +84,35 @@ export const PengajarLayout = () => {
     </Link>
   );
 
-  return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex font-sans text-slate-800 dark:text-slate-100 transition-colors">
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-slate-900/40 z-30 md:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      <aside
-        className={`fixed md:static inset-y-0 left-0 z-40 w-64 ${collapsed ? "md:w-20" : "md:w-64"} bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transform transition-all duration-200 ease-in-out flex flex-col justify-between ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+  // Ikon saja (gaya pill); item aktif diberi warna dan titik di bawah.
+  const renderTab = (item) => {
+    const active = isActive(item.path);
+    return (
+      <Link
+        key={item.path}
+        to={item.path}
+        aria-label={item.label}
+        aria-current={active ? "page" : undefined}
+        className={`app-press flex flex-col items-center justify-center gap-1 h-full ${
+          active ? "text-red-600 dark:text-red-400" : "text-slate-400 dark:text-slate-500"
         }`}
       >
+        <FontAwesomeIcon icon={item.icon} className="w-5 h-5" />
+        <span
+          className={`h-1 w-1 rounded-full ${active ? "bg-red-600 dark:bg-red-400" : "bg-transparent"}`}
+        />
+      </Link>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex font-sans text-slate-800 dark:text-slate-100 transition-colors">
+      {/* Sidebar Navigation — hanya desktop/tablet. Di mobile dipakai tab bawah. */}
+      <aside
+        className={`hidden md:flex flex-col justify-between md:static ${collapsed ? "md:w-20" : "md:w-64"} bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-all duration-200 ease-in-out`}
+      >
         <div className="p-4 overflow-y-auto flex-1">
+          {/* Header Logo */}
           <div
             className={`flex items-center mb-8 pb-4 border-b border-slate-100 dark:border-slate-800 ${collapsed ? "justify-center" : "justify-between"}`}
           >
@@ -152,27 +186,43 @@ export const PengajarLayout = () => {
         </div>
       </aside>
 
+      {/* Kolom Konten Utama */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 md:h-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 transition-colors">
+        {/* App bar mobile (halaman selain Beranda & Jadwal) */}
+        {showAppBar && (
+          <header className="md:hidden sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/70 dark:border-slate-800 pt-[env(safe-area-inset-top)] transition-colors">
+            <div className="h-14 px-4 flex items-center justify-between gap-3">
+              <p className="text-base font-bold text-slate-900 dark:text-white truncate">
+                {pageTitle}
+              </p>
+              <div className="flex items-center gap-1 shrink-0">
+                <NotificationBell basePath="/pengajar" />
+                <Link
+                  to="/pengajar/profil"
+                  aria-label="Profil Saya"
+                  className="app-press rounded-full"
+                >
+                  <div className="w-8 h-8 rounded-full bg-red-600 text-white font-bold flex items-center justify-center text-xs">
+                    {initials}
+                  </div>
+                </Link>
+              </div>
+            </div>
+          </header>
+        )}
+
+        {/* Top Bar desktop */}
+        <header className="hidden md:flex h-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-8 items-center justify-between gap-4 sticky top-0 z-20 transition-colors">
           <div className="flex items-center gap-3 min-w-0">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="md:hidden p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0"
-            >
-              <FontAwesomeIcon
-                icon={sidebarOpen ? faXmark : faBars}
-                className="w-4 h-4"
-              />
-            </button>
             <div className="min-w-0">
               <p className="text-xs text-slate-400 truncate">Selamat datang,</p>
-              <p className="text-sm md:text-base font-bold text-slate-900 dark:text-white truncate">
+              <p className="text-base font-bold text-slate-900 dark:text-white truncate">
                 {displayName}
               </p>
             </div>
           </div>
 
-          <div className="hidden md:flex flex-1 max-w-md items-center gap-2 bg-slate-100 dark:bg-slate-800 rounded-full px-4 py-2.5">
+          <div className="flex flex-1 max-w-md items-center gap-2 bg-slate-100 dark:bg-slate-800 rounded-full px-4 py-2.5">
             <FontAwesomeIcon
               icon={faMagnifyingGlass}
               className="text-slate-400 w-4 h-4"
@@ -187,7 +237,7 @@ export const PengajarLayout = () => {
           <div className="flex items-center gap-3 shrink-0">
             <NotificationBell basePath="/pengajar" />
             <ThemeToggle />
-            <span className="hidden sm:inline-block text-xs font-bold uppercase px-3 py-1.5 rounded-full bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">
+            <span className="text-xs font-bold uppercase px-3 py-1.5 rounded-full bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">
               Pengajar
             </span>
             <div className="w-9 h-9 rounded-full bg-red-600 text-white font-bold flex items-center justify-center text-sm">
@@ -196,10 +246,101 @@ export const PengajarLayout = () => {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden">
-          <Outlet />
+        {/* Konten Halaman. pb di mobile memberi ruang untuk tab bawah yang mengambang. */}
+        <main className="flex-1 min-w-0 px-4 pt-4 pb-[calc(7rem_+_env(safe-area-inset-bottom))] sm:px-6 md:p-6 lg:p-8 overflow-x-hidden">
+          <div key={location.pathname} className="wb-page-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
+
+      {/* Tab bar bawah mengambang (pill) — mobile saja */}
+      <nav
+        aria-label="Menu utama"
+        className="md:hidden fixed inset-x-4 bottom-[calc(0.75rem_+_env(safe-area-inset-bottom))] z-30 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_12px_30px_-8px_rgba(15,23,42,0.28)] ring-1 ring-slate-200/70 dark:ring-slate-800 transition-colors"
+      >
+        <div className="grid grid-cols-5 h-16 px-2">
+          {TAB_KIRI.map(renderTab)}
+
+          {/* Tombol utama: Jadwal Mengajar (hitam, menonjol dari pill) */}
+          <Link
+            to={TAB_UTAMA.path}
+            aria-label={TAB_UTAMA.label}
+            aria-current={isActive(TAB_UTAMA.path) ? "page" : undefined}
+            className="app-press flex items-center justify-center h-full"
+          >
+            <span
+              className={`-mt-8 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg shadow-slate-900/30 ring-4 ring-slate-50 dark:ring-slate-950 bg-slate-900 dark:bg-white dark:text-slate-900 ${
+                isActive(TAB_UTAMA.path) ? "scale-105" : ""
+              } transition-transform`}
+            >
+              <FontAwesomeIcon icon={TAB_UTAMA.icon} className="w-5 h-5" />
+            </span>
+          </Link>
+
+          {TAB_KANAN.map(renderTab)}
+
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            aria-label="Menu lainnya"
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
+            className={`app-press flex flex-col items-center justify-center gap-1 h-full ${
+              sheetOpen
+                ? "text-red-600 dark:text-red-400"
+                : "text-slate-400 dark:text-slate-500"
+            }`}
+          >
+            <FontAwesomeIcon icon={faEllipsis} className="w-5 h-5" />
+            <span className="h-1 w-1 rounded-full bg-transparent" />
+          </button>
+        </div>
+      </nav>
+
+      {/* Sheet "Lainnya" — mobile saja */}
+      {sheetOpen && (
+        <div className="md:hidden fixed inset-0 z-40">
+          <div
+            className="absolute inset-0 bg-slate-900/40 wb-fade-in"
+            aria-hidden="true"
+            onClick={() => setSheetOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu lainnya"
+            className="absolute inset-x-0 bottom-0 bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl px-5 pt-3 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] wb-sheet-up"
+          >
+            <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700" />
+            <div className="flex items-center justify-between mb-4">
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                Menu Lainnya
+              </p>
+              <button
+                type="button"
+                onClick={() => setSheetOpen(false)}
+                aria-label="Tutup menu"
+                className="app-press w-8 h-8 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300"
+              >
+                <FontAwesomeIcon icon={faXmark} className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3">
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="app-press flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-red-600 bg-red-50 dark:bg-red-500/10 dark:text-red-400"
+              >
+                <FontAwesomeIcon icon={faRightFromBracket} className="w-4 h-4" />
+                Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
