@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faChartPie,
+  faHouse,
   faCalendarDays,
   faCamera,
   faClockRotateLeft,
@@ -42,6 +43,21 @@ const WBAvatar = ({ photo, name, initials, className = "", initialsClassName = "
     </div>
   );
 
+// Tab bawah mobile: Beranda, Jadwal, [Presensi di tengah], Tugas, Lainnya.
+const TAB_KIRI = [
+  { path: "/wb/dashboard", label: "Beranda", icon: faHouse },
+  { path: "/wb/jadwal", label: "Jadwal", icon: faCalendarDays },
+];
+const TAB_KANAN = [{ path: "/wb/tugas", label: "Tugas", icon: faFileLines }];
+const PATH_TAB = [
+  "/wb/dashboard",
+  "/wb/jadwal",
+  "/wb/presensi",
+  "/wb/tugas",
+];
+// Beranda dan Jadwal di mobile punya header sendiri (sapaan dan kalender).
+const PATH_TANPA_APP_BAR = ["/wb/dashboard", "/wb/jadwal"];
+
 const WBLayout = () => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
@@ -71,16 +87,11 @@ const WBLayout = () => {
     { path: "/wb/profil", label: "Profil Saya", icon: faUser },
   ];
 
-  // Mobile: 4 menu utama di tab bawah (Presensi di tengah sebagai tombol utama),
-  // sisanya dibuka lewat sheet "Lainnya".
-  const tabKiri = navItems.filter((i) => i.path === "/wb/dashboard" || i.path === "/wb/jadwal");
-  const tabKanan = navItems.filter((i) => i.path === "/wb/tagihan");
-  const sheetItems = navItems.filter(
-    (i) => !["/wb/dashboard", "/wb/jadwal", "/wb/presensi", "/wb/tagihan"].includes(i.path),
-  );
+  const sheetItems = navItems.filter((i) => !PATH_TAB.includes(i.path));
 
   const isActive = (path) => location.pathname === path;
   const isSheetActive = sheetItems.some((i) => isActive(i.path));
+  const showAppBar = !PATH_TANPA_APP_BAR.includes(location.pathname);
   const pageTitle =
     navItems.find((i) => isActive(i.path))?.label || "PKBM KARTINI";
   const displayName = currentUser?.nama || "Warga Belajar";
@@ -103,21 +114,26 @@ const WBLayout = () => {
     </Link>
   );
 
-  const renderTab = (item) => (
-    <Link
-      key={item.path}
-      to={item.path}
-      aria-current={isActive(item.path) ? "page" : undefined}
-      className={`app-press flex flex-col items-center justify-center gap-1 h-full text-[11px] font-medium ${
-        isActive(item.path)
-          ? "text-red-600 dark:text-red-400 font-semibold"
-          : "text-slate-400 dark:text-slate-500"
-      }`}
-    >
-      <FontAwesomeIcon icon={item.icon} className="w-5 h-5" />
-      <span>{item.label}</span>
-    </Link>
-  );
+  // Ikon saja (gaya pill); item aktif diberi warna dan titik di bawah.
+  const renderTab = (item) => {
+    const active = isActive(item.path);
+    return (
+      <Link
+        key={item.path}
+        to={item.path}
+        aria-label={item.label}
+        aria-current={active ? "page" : undefined}
+        className={`app-press flex flex-col items-center justify-center gap-1 h-full ${
+          active ? "text-red-600 dark:text-red-400" : "text-slate-400 dark:text-slate-500"
+        }`}
+      >
+        <FontAwesomeIcon icon={item.icon} className="w-5 h-5" />
+        <span
+          className={`h-1 w-1 rounded-full ${active ? "bg-red-600 dark:bg-red-400" : "bg-transparent"}`}
+        />
+      </Link>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex font-sans text-slate-800 dark:text-slate-100 transition-colors">
@@ -209,30 +225,32 @@ const WBLayout = () => {
 
       {/* Kolom Konten Utama */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* App bar mobile: judul halaman, lonceng notifikasi, avatar → profil */}
-        <header className="md:hidden sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/70 dark:border-slate-800 pt-[env(safe-area-inset-top)] transition-colors">
-          <div className="h-14 px-4 flex items-center justify-between gap-3">
-            <p className="text-base font-bold text-slate-900 dark:text-white truncate">
-              {pageTitle}
-            </p>
-            <div className="flex items-center gap-1 shrink-0">
-              <NotificationBell basePath="/wb" />
-              <Link
-                to="/wb/profil"
-                aria-label="Profil Saya"
-                className="app-press rounded-full"
-              >
-                <WBAvatar
-                  photo={photo}
-                  name={displayName}
-                  initials={initials}
-                  className="w-8 h-8"
-                  initialsClassName="w-8 h-8 bg-red-600 text-white text-xs"
-                />
-              </Link>
+        {/* App bar mobile (halaman selain Beranda & Jadwal) */}
+        {showAppBar && (
+          <header className="md:hidden sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/70 dark:border-slate-800 pt-[env(safe-area-inset-top)] transition-colors">
+            <div className="h-14 px-4 flex items-center justify-between gap-3">
+              <p className="text-base font-bold text-slate-900 dark:text-white truncate">
+                {pageTitle}
+              </p>
+              <div className="flex items-center gap-1 shrink-0">
+                <NotificationBell basePath="/wb" />
+                <Link
+                  to="/wb/profil"
+                  aria-label="Profil Saya"
+                  className="app-press rounded-full"
+                >
+                  <WBAvatar
+                    photo={photo}
+                    name={displayName}
+                    initials={initials}
+                    className="w-8 h-8"
+                    initialsClassName="w-8 h-8 bg-red-600 text-white text-xs"
+                  />
+                </Link>
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
+        )}
 
         {/* Top Bar desktop */}
         <header className="hidden md:flex h-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-8 items-center justify-between gap-4 sticky top-0 z-20 transition-colors">
@@ -273,61 +291,56 @@ const WBLayout = () => {
           </div>
         </header>
 
-        {/* Konten Halaman. pb di mobile memberi ruang untuk tab bawah. */}
-        <main className="flex-1 min-w-0 px-4 pt-4 pb-[calc(6.5rem_+_env(safe-area-inset-bottom))] sm:px-6 md:p-6 lg:p-8 overflow-x-hidden">
+        {/* Konten Halaman. pb di mobile memberi ruang untuk tab bawah yang mengambang. */}
+        <main className="flex-1 min-w-0 px-4 pt-4 pb-[calc(7rem_+_env(safe-area-inset-bottom))] sm:px-6 md:p-6 lg:p-8 overflow-x-hidden">
           <div key={location.pathname} className="wb-page-enter">
             <Outlet />
           </div>
         </main>
       </div>
 
-      {/* Tab bar bawah — mobile saja */}
+      {/* Tab bar bawah mengambang (pill) — mobile saja */}
       <nav
         aria-label="Menu utama"
-        className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)] transition-colors"
+        className="md:hidden fixed inset-x-4 bottom-[calc(0.75rem_+_env(safe-area-inset-bottom))] z-30 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_12px_30px_-8px_rgba(15,23,42,0.28)] ring-1 ring-slate-200/70 dark:ring-slate-800 transition-colors"
       >
-        <div className="grid grid-cols-5 h-16">
-          {tabKiri.map(renderTab)}
+        <div className="grid grid-cols-5 h-16 px-2">
+          {TAB_KIRI.map(renderTab)}
 
-          {/* Tombol utama: Scan Presensi */}
+          {/* Tombol utama: Scan Presensi (hitam, menonjol dari pill) */}
           <Link
             to="/wb/presensi"
+            aria-label="Scan Presensi"
             aria-current={isActive("/wb/presensi") ? "page" : undefined}
-            className="flex flex-col items-center justify-end h-full pb-1.5 text-[11px] font-medium"
+            className="app-press flex items-center justify-center h-full"
           >
             <span
-              className={`app-press -mt-6 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg shadow-red-600/30 ring-4 ring-white dark:ring-slate-900 ${
-                isActive("/wb/presensi") ? "bg-red-700" : "bg-red-600"
-              }`}
+              className={`-mt-8 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg shadow-slate-900/30 ring-4 ring-slate-50 dark:ring-slate-950 bg-slate-900 dark:bg-white dark:text-slate-900 ${
+                isActive("/wb/presensi") ? "scale-105" : ""
+              } transition-transform`}
             >
               <FontAwesomeIcon icon={faCamera} className="w-5 h-5" />
             </span>
-            <span
-              className={`mt-1 ${
-                isActive("/wb/presensi")
-                  ? "text-red-600 dark:text-red-400 font-semibold"
-                  : "text-slate-400 dark:text-slate-500"
-              }`}
-            >
-              Presensi
-            </span>
           </Link>
 
-          {tabKanan.map(renderTab)}
+          {TAB_KANAN.map(renderTab)}
 
           <button
             type="button"
             onClick={() => setSheetOpen(true)}
+            aria-label="Menu lainnya"
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
-            className={`app-press flex flex-col items-center justify-center gap-1 h-full text-[11px] font-medium ${
+            className={`app-press flex flex-col items-center justify-center gap-1 h-full ${
               isSheetActive || sheetOpen
-                ? "text-red-600 dark:text-red-400 font-semibold"
+                ? "text-red-600 dark:text-red-400"
                 : "text-slate-400 dark:text-slate-500"
             }`}
           >
             <FontAwesomeIcon icon={faEllipsis} className="w-5 h-5" />
-            <span>Lainnya</span>
+            <span
+              className={`h-1 w-1 rounded-full ${isSheetActive ? "bg-red-600 dark:bg-red-400" : "bg-transparent"}`}
+            />
           </button>
         </div>
       </nav>
@@ -361,7 +374,7 @@ const WBLayout = () => {
               </button>
             </div>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-5 gap-1">
               {sheetItems.map((item) => {
                 const active = isActive(item.path);
                 return (
