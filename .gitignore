@@ -27,3 +27,6 @@ scripts/serviceAccountKey.json
 *.njsproj
 *.sln
 *.sw?
+
+# Hasil ekspor Firestore (data pribadi), jangan di-commit
+scripts/migrate/out/
