@@ -12,11 +12,11 @@ import {
   faUser,
   faChevronLeft,
   faChevronRight,
-  faBars,
-  faXmark,
   faMagnifyingGlass,
   faRightFromBracket,
   faBell,
+  faEllipsis,
+  faXmark,
 } from "@fortawesome/free-solid-svg-icons";
 import { signOut } from "firebase/auth";
 import { auth } from "../config/firebase";
@@ -46,10 +46,11 @@ const WBLayout = () => {
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const handleLogout = async () => {
+    setSheetOpen(false);
     await signOut(auth);
     navigate("/login", { replace: true });
   };
@@ -70,7 +71,18 @@ const WBLayout = () => {
     { path: "/wb/profil", label: "Profil Saya", icon: faUser },
   ];
 
+  // Mobile: 4 menu utama di tab bawah (Presensi di tengah sebagai tombol utama),
+  // sisanya dibuka lewat sheet "Lainnya".
+  const tabKiri = navItems.filter((i) => i.path === "/wb/dashboard" || i.path === "/wb/jadwal");
+  const tabKanan = navItems.filter((i) => i.path === "/wb/tagihan");
+  const sheetItems = navItems.filter(
+    (i) => !["/wb/dashboard", "/wb/jadwal", "/wb/presensi", "/wb/tagihan"].includes(i.path),
+  );
+
   const isActive = (path) => location.pathname === path;
+  const isSheetActive = sheetItems.some((i) => isActive(i.path));
+  const pageTitle =
+    navItems.find((i) => isActive(i.path))?.label || "PKBM KARTINI";
   const displayName = currentUser?.nama || "Warga Belajar";
   const initials = displayName.trim().charAt(0).toUpperCase() || "W";
   const photo = useWBPhoto(currentUser?.uid);
@@ -79,7 +91,6 @@ const WBLayout = () => {
     <Link
       key={item.path}
       to={item.path}
-      onClick={() => setSidebarOpen(false)}
       title={collapsed ? item.label : undefined}
       className={`flex items-center ${collapsed ? "justify-center" : "space-x-3"} px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
         isActive(item.path)
@@ -92,21 +103,27 @@ const WBLayout = () => {
     </Link>
   );
 
+  const renderTab = (item) => (
+    <Link
+      key={item.path}
+      to={item.path}
+      aria-current={isActive(item.path) ? "page" : undefined}
+      className={`app-press flex flex-col items-center justify-center gap-1 h-full text-[11px] font-medium ${
+        isActive(item.path)
+          ? "text-red-600 dark:text-red-400 font-semibold"
+          : "text-slate-400 dark:text-slate-500"
+      }`}
+    >
+      <FontAwesomeIcon icon={item.icon} className="w-5 h-5" />
+      <span>{item.label}</span>
+    </Link>
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex font-sans text-slate-800 dark:text-slate-100 transition-colors">
-      {/* Overlay Mobile */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-slate-900/40 z-30 md:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      {/* Sidebar Navigation */}
+      {/* Sidebar Navigation — hanya desktop/tablet. Di mobile dipakai tab bawah. */}
       <aside
-        className={`fixed md:static inset-y-0 left-0 z-40 w-64 ${collapsed ? "md:w-20" : "md:w-64"} bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transform transition-all duration-200 ease-in-out flex flex-col justify-between ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        }`}
+        className={`hidden md:flex flex-col justify-between md:static ${collapsed ? "md:w-20" : "md:w-64"} bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-all duration-200 ease-in-out`}
       >
         <div className="p-4 overflow-y-auto flex-1">
           {/* Header Logo */}
@@ -192,27 +209,43 @@ const WBLayout = () => {
 
       {/* Kolom Konten Utama */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar */}
-        <header className="h-16 md:h-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-8 flex items-center justify-between gap-4 sticky top-0 z-20 transition-colors">
+        {/* App bar mobile: judul halaman, lonceng notifikasi, avatar → profil */}
+        <header className="md:hidden sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/70 dark:border-slate-800 pt-[env(safe-area-inset-top)] transition-colors">
+          <div className="h-14 px-4 flex items-center justify-between gap-3">
+            <p className="text-base font-bold text-slate-900 dark:text-white truncate">
+              {pageTitle}
+            </p>
+            <div className="flex items-center gap-1 shrink-0">
+              <NotificationBell basePath="/wb" />
+              <Link
+                to="/wb/profil"
+                aria-label="Profil Saya"
+                className="app-press rounded-full"
+              >
+                <WBAvatar
+                  photo={photo}
+                  name={displayName}
+                  initials={initials}
+                  className="w-8 h-8"
+                  initialsClassName="w-8 h-8 bg-red-600 text-white text-xs"
+                />
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        {/* Top Bar desktop */}
+        <header className="hidden md:flex h-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-8 items-center justify-between gap-4 sticky top-0 z-20 transition-colors">
           <div className="flex items-center gap-3 min-w-0">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="md:hidden p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0"
-            >
-              <FontAwesomeIcon
-                icon={sidebarOpen ? faXmark : faBars}
-                className="w-4 h-4"
-              />
-            </button>
             <div className="min-w-0">
               <p className="text-xs text-slate-400 truncate">Selamat datang,</p>
-              <p className="text-sm md:text-base font-bold text-slate-900 dark:text-white truncate">
+              <p className="text-base font-bold text-slate-900 dark:text-white truncate">
                 {displayName}
               </p>
             </div>
           </div>
 
-          <div className="hidden md:flex flex-1 max-w-md items-center gap-2 bg-slate-100 dark:bg-slate-800 rounded-full px-4 py-2.5">
+          <div className="flex flex-1 max-w-md items-center gap-2 bg-slate-100 dark:bg-slate-800 rounded-full px-4 py-2.5">
             <FontAwesomeIcon
               icon={faMagnifyingGlass}
               className="text-slate-400 w-4 h-4"
@@ -227,7 +260,7 @@ const WBLayout = () => {
           <div className="flex items-center gap-3 shrink-0">
             <NotificationBell basePath="/wb" />
             <ThemeToggle />
-            <span className="hidden sm:inline-block text-xs font-bold uppercase px-3 py-1.5 rounded-full bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">
+            <span className="text-xs font-bold uppercase px-3 py-1.5 rounded-full bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">
               Warga Belajar
             </span>
             <WBAvatar
@@ -240,11 +273,141 @@ const WBLayout = () => {
           </div>
         </header>
 
-        {/* Konten Halaman */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden">
-          <Outlet />
+        {/* Konten Halaman. pb di mobile memberi ruang untuk tab bawah. */}
+        <main className="flex-1 min-w-0 px-4 pt-4 pb-[calc(6.5rem_+_env(safe-area-inset-bottom))] sm:px-6 md:p-6 lg:p-8 overflow-x-hidden">
+          <div key={location.pathname} className="wb-page-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
+
+      {/* Tab bar bawah — mobile saja */}
+      <nav
+        aria-label="Menu utama"
+        className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)] transition-colors"
+      >
+        <div className="grid grid-cols-5 h-16">
+          {tabKiri.map(renderTab)}
+
+          {/* Tombol utama: Scan Presensi */}
+          <Link
+            to="/wb/presensi"
+            aria-current={isActive("/wb/presensi") ? "page" : undefined}
+            className="flex flex-col items-center justify-end h-full pb-1.5 text-[11px] font-medium"
+          >
+            <span
+              className={`app-press -mt-6 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg shadow-red-600/30 ring-4 ring-white dark:ring-slate-900 ${
+                isActive("/wb/presensi") ? "bg-red-700" : "bg-red-600"
+              }`}
+            >
+              <FontAwesomeIcon icon={faCamera} className="w-5 h-5" />
+            </span>
+            <span
+              className={`mt-1 ${
+                isActive("/wb/presensi")
+                  ? "text-red-600 dark:text-red-400 font-semibold"
+                  : "text-slate-400 dark:text-slate-500"
+              }`}
+            >
+              Presensi
+            </span>
+          </Link>
+
+          {tabKanan.map(renderTab)}
+
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
+            className={`app-press flex flex-col items-center justify-center gap-1 h-full text-[11px] font-medium ${
+              isSheetActive || sheetOpen
+                ? "text-red-600 dark:text-red-400 font-semibold"
+                : "text-slate-400 dark:text-slate-500"
+            }`}
+          >
+            <FontAwesomeIcon icon={faEllipsis} className="w-5 h-5" />
+            <span>Lainnya</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* Sheet "Lainnya" — mobile saja */}
+      {sheetOpen && (
+        <div className="md:hidden fixed inset-0 z-40">
+          <div
+            className="absolute inset-0 bg-slate-900/40 wb-fade-in"
+            aria-hidden="true"
+            onClick={() => setSheetOpen(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu lainnya"
+            className="absolute inset-x-0 bottom-0 bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl px-5 pt-3 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))] wb-sheet-up"
+          >
+            <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700" />
+            <div className="flex items-center justify-between mb-4">
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                Menu Lainnya
+              </p>
+              <button
+                type="button"
+                onClick={() => setSheetOpen(false)}
+                aria-label="Tutup menu"
+                className="app-press w-8 h-8 rounded-full flex items-center justify-center bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300"
+              >
+                <FontAwesomeIcon icon={faXmark} className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {sheetItems.map((item) => {
+                const active = isActive(item.path);
+                return (
+                  <Link
+                    key={item.path}
+                    to={item.path}
+                    onClick={() => setSheetOpen(false)}
+                    className="app-press flex flex-col items-center gap-2 p-1.5 rounded-2xl text-center"
+                  >
+                    <span
+                      className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
+                        active
+                          ? "bg-red-600 text-white"
+                          : "bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400"
+                      }`}
+                    >
+                      <FontAwesomeIcon icon={item.icon} className="w-5 h-5" />
+                    </span>
+                    <span
+                      className={`text-[11px] leading-tight ${
+                        active
+                          ? "font-semibold text-red-600 dark:text-red-400"
+                          : "font-medium text-slate-600 dark:text-slate-300"
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 p-3">
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="app-press flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-red-600 bg-red-50 dark:bg-red-500/10 dark:text-red-400"
+              >
+                <FontAwesomeIcon icon={faRightFromBracket} className="w-4 h-4" />
+                Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

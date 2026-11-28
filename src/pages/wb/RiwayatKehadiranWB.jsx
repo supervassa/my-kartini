@@ -40,7 +40,7 @@ const RiwayatKehadiranWB = () => {
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+        <h1 className="hidden md:block text-2xl font-bold text-slate-900 dark:text-white">
           Riwayat Kehadiran
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -48,7 +48,7 @@ const RiwayatKehadiranWB = () => {
         </p>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 max-w-xs">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 md:max-w-xs">
         <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 font-bold">
           %
         </div>
@@ -63,7 +63,37 @@ const RiwayatKehadiranWB = () => {
         </p>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      {/* Mobile: daftar kehadiran */}
+      <div className="md:hidden space-y-2">
+        {loading ? (
+          <p className="text-center py-8 text-sm text-slate-400">
+            Memuat riwayat...
+          </p>
+        ) : riwayat.length === 0 ? (
+          <p className="text-center py-8 text-sm text-slate-400">
+            Belum ada catatan kehadiran.
+          </p>
+        ) : (
+          riwayat.map((r) => (
+            <div
+              key={r.id}
+              className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm px-4 py-3"
+            >
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                {formatTanggal(r.tanggal)}
+              </p>
+              <span
+                className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-bold ${STATUS_STYLE[r.status] || "bg-slate-100 text-slate-600"}`}
+              >
+                {r.status}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop/tablet: tabel */}
+      <div className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs uppercase font-semibold">

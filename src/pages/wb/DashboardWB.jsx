@@ -80,8 +80,21 @@ const DashboardWB = () => {
   ];
 
   return (
-    <section className="space-y-6">
-      <div>
+    <section className="space-y-5 md:space-y-6">
+      {/* Mobile: kartu sambutan */}
+      <div className="md:hidden rounded-3xl bg-gradient-to-br from-red-600 to-red-700 text-white p-5 shadow-lg shadow-red-600/20">
+        <p className="text-sm text-red-100">Selamat datang kembali,</p>
+        <p className="text-xl font-bold truncate">
+          {currentUser?.nama || "Warga Belajar"}
+        </p>
+        {currentUser?.nomorInduk && (
+          <p className="mt-3 text-xs text-red-100">
+            No. Induk {currentUser.nomorInduk}
+          </p>
+        )}
+      </div>
+
+      <div className="hidden md:block">
         <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
           Dashboard Warga Belajar
         </h1>
@@ -90,11 +103,11 @@ const DashboardWB = () => {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map((card) => (
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+        {cards.map((card, index) => (
           <article
             key={card.label}
-            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm"
+            className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 md:p-5 shadow-sm ${index === 0 ? "col-span-2 xl:col-span-1" : ""}`}
           >
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center ${card.accent}`}
@@ -104,7 +117,7 @@ const DashboardWB = () => {
             <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
               {card.label}
             </p>
-            <p className="text-2xl font-bold text-slate-900 dark:text-white">
+            <p className="text-xl md:text-2xl font-bold text-slate-900 dark:text-white break-words">
               {card.value}
             </p>
           </article>

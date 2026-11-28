@@ -54,7 +54,7 @@ const TagihanWB = () => {
   return (
     <section className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+        <h1 className="hidden md:block text-2xl font-bold text-slate-900 dark:text-white">
           Informasi Tagihan
         </h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -62,7 +62,7 @@ const TagihanWB = () => {
         </p>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 max-w-xs">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 md:max-w-xs">
         <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400 font-bold">
           Rp
         </div>
@@ -77,12 +77,12 @@ const TagihanWB = () => {
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 md:flex-wrap">
         {filterTabs.map((tab) => (
           <button
             key={tab.key}
             onClick={() => setFilter(tab.key)}
-            className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${
+            className={`shrink-0 whitespace-nowrap app-press px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${
               filter === tab.key
                 ? "bg-red-600 border-red-600 text-white shadow"
                 : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -102,7 +102,52 @@ const TagihanWB = () => {
         ))}
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      {/* Mobile: kartu per tagihan */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          <p className="text-center py-8 text-sm text-slate-400">
+            Memuat data tagihan...
+          </p>
+        ) : tagihanTampil.length === 0 ? (
+          <p className="text-center py-8 text-sm text-slate-400">
+            {tagihan.length === 0
+              ? "Belum ada tagihan."
+              : "Tidak ada tagihan pada kelompok ini."}
+          </p>
+        ) : (
+          tagihanTampil.map((t) => (
+            <article
+              key={t.id}
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug">
+                  {t.keterangan}
+                </p>
+                <span
+                  className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold ${t.status === "LUNAS" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400" : "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400"}`}
+                >
+                  {t.status === "LUNAS" ? "Lunas" : "Belum Lunas"}
+                </span>
+              </div>
+              <div className="mt-3 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] text-slate-400">Jatuh tempo</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {formatTanggal(t.jatuhTempo)}
+                  </p>
+                </div>
+                <p className="text-base font-bold text-slate-900 dark:text-white">
+                  {formatRupiah(t.jumlah)}
+                </p>
+              </div>
+            </article>
+          ))
+        )}
+      </div>
+
+      {/* Desktop/tablet: tabel */}
+      <div className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs uppercase font-semibold">
