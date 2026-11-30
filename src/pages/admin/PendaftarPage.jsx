@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import {
   formatCountdown,
@@ -67,18 +66,21 @@ const PendaftarPage = () => {
   const [, setTick] = useState(0);
 
   useEffect(() => {
-    const q = query(
-      collection(db, "registrations"),
-      orderBy("createdAt", "desc"),
-    );
-    return onSnapshot(
-      q,
-      (snap) => {
-        setRows(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    return liveQuery({
+      tables: ["registrations"],
+      load: () =>
+        listRows("registrations", (q) =>
+          q.order("created_at", { ascending: false }),
+        ),
+      onData: (rows) => {
+        setRows(rows);
         setLoading(false);
       },
-      () => setLoading(false),
-    );
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
+    });
   }, []);
 
   useEffect(() => {

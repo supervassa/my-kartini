@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../../config/firebase";
+import { getRow, liveQuery } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import { completeCalonProfile } from "../../services/registrationServices";
 import DateField from "../../components/common/DateField";
@@ -32,9 +31,14 @@ const CalonWBProfilPage = () => {
 
   useEffect(() => {
     if (!uid) return undefined;
-    return onSnapshot(doc(db, "registrations", uid), (snap) => {
-      setReg(snap.exists() ? { id: snap.id, ...snap.data() } : null);
-      setRegSynced(true);
+    return liveQuery({
+      tables: ["registrations"],
+      load: () => getRow("registrations", uid),
+      onData: (row) => {
+        setReg(row);
+        setRegSynced(true);
+      },
+      onError: (err) => console.error(err),
     });
   }, [uid]);
 

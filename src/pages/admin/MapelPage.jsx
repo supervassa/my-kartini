@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPlus, faBookOpen, faPen, faTrash } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import { createMapel, updateMapel, deleteMapel } from "../../services/adminServices";
 import SelectField from "../../components/common/SelectField";
@@ -22,14 +21,19 @@ const MapelPage = () => {
   const [form, setForm] = useState(emptyForm("Paket A"));
 
   useEffect(() => {
-    const stop = onSnapshot(
-      query(collection(db, "subjects"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setMapelList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    return liveQuery({
+      tables: ["subjects"],
+      load: () =>
+        listRows("subjects", (q) => q.order("created_at", { ascending: false })),
+      onData: (rows) => {
+        setMapelList(rows);
         setLoading(false);
       },
-    );
-    return stop;
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
+    });
   }, []);
 
   const mapelForTab = useMemo(

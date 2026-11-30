@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import { normalizeWBStatus } from "../../services/adminServices";
 
@@ -13,15 +12,19 @@ const InformasiStudiWB = () => {
 
   useEffect(() => {
     if (!currentUser?.paket) return;
-    const q = query(
-      collection(db, "subjects"),
-      where("paket", "==", currentUser.paket),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setMapel(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setLoading(false);
+    return liveQuery({
+      tables: ["subjects"],
+      load: () =>
+        listRows("subjects", (q) => q.eq("paket", currentUser.paket)),
+      onData: (rows) => {
+        setMapel(rows);
+        setLoading(false);
+      },
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
     });
-    return unsubscribe;
   }, [currentUser?.paket]);
 
   const status = normalizeWBStatus(currentUser?.status);

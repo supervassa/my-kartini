@@ -1,11 +1,4 @@
-import { db } from "../config/firebase";
-import {
-  addDoc,
-  collection,
-  doc,
-  serverTimestamp,
-  setDoc,
-} from "firebase/firestore";
+import { insertRow, nowIso, upsertRow } from "../lib/db/index.js";
 import {
   faBullhorn,
   faCalendarDays,
@@ -14,13 +7,13 @@ import {
   faNewspaper,
 } from "@fortawesome/free-solid-svg-icons";
 
-// Notifikasi in-app berbasis kanal (audience). Satu dokumen `notifications` dibaca
-// banyak orang lewat query `audiences array-contains-any <kanal milik saya>`
-// (lihat src/hooks/useNotifications.js). Tidak ada Cloud Functions — semua tulis dari
-// client & ditegakkan firestore.rules (hanya staff yang boleh membuat).
+// Notifikasi in-app berbasis kanal (audience). Satu baris `notifications` dibaca
+// banyak orang lewat filter `audiences && <kanal milik saya>` (operator overlap,
+// lihat src/hooks/useNotifications.js). Tidak ada Edge Function untuk notifikasi:
+// tulis dari client, dan RLS notifications_insert membatasi pembuatnya ke staf.
 //
 // PENTING: jangan menaruh data sensitif (nominal tagihan, dsb.) di `title`/`body`.
-// `list` dibuka untuk semua pengguna login — sejajar dengan news/schedules/tugas.
+// Baca dibuka untuk semua pengguna login — sejajar dengan news/schedules/tugas.
 
 // Tampilan per kategori (dipakai NotificationBell & NotificationsPage).
 export const NOTIF_META = {
@@ -93,7 +86,6 @@ export const pushNotification = async (
       .trim()
       .slice(0, 1000),
     audiences,
-    createdAt: serverTimestamp(),
     createdBy: actor?.uid || "",
     createdByName: String(actor?.nama || actor?.displayName || "Admin").slice(
       0,
@@ -102,7 +94,7 @@ export const pushNotification = async (
     createdByRole: actorRole(actor),
   };
   if (link) payload.link = String(link).slice(0, 200);
-  return addDoc(collection(db, "notifications"), payload);
+  return insertRow("notifications", payload);
 };
 
 // --- Helper notifikasi otomatis (dipanggil dari adminServices) ---
@@ -151,9 +143,7 @@ export const notifyBeritaBaru = (newsId, title, actor) =>
 export const markNotificationsSeen = async (uid) => {
   if (!uid) return;
   try {
-    await setDoc(doc(db, "notificationReads", uid), {
-      lastSeenAt: serverTimestamp(),
-    });
+    await upsertRow("notification_reads", { id: uid, lastSeenAt: nowIso() });
   } catch (err) {
     console.warn("Status baca notifikasi belum tersimpan:", err);
   }

@@ -15,8 +15,6 @@ import {
   faEllipsis,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
-import { signOut } from "firebase/auth";
-import { auth } from "../config/firebase";
 import { useAuth } from "../context/AuthContext";
 import LogoPKBM from "../assets/logo.png";
 import ThemeToggle from "../components/common/ThemeToggle";
@@ -37,7 +35,7 @@ const TAB_KANAN = [{ path: "/pengajar/profil", label: "Profil", icon: faUser }];
 const PATH_TANPA_APP_BAR = ["/pengajar/dashboard", "/pengajar/jadwal"];
 
 export const PengajarLayout = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
@@ -45,7 +43,7 @@ export const PengajarLayout = () => {
 
   const handleLogout = async () => {
     setSheetOpen(false);
-    await signOut(auth);
+    await logout();
     navigate("/login", { replace: true });
   };
 

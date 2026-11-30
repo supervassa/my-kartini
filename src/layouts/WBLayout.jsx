@@ -19,8 +19,6 @@ import {
   faEllipsis,
   faXmark,
 } from "@fortawesome/free-solid-svg-icons";
-import { signOut } from "firebase/auth";
-import { auth } from "../config/firebase";
 import { useAuth } from "../context/AuthContext";
 import { useWBPhoto } from "../hooks/useWBPhoto";
 import LogoPKBM from "../assets/logo.png";
@@ -59,7 +57,7 @@ const PATH_TAB = [
 const PATH_TANPA_APP_BAR = ["/wb/dashboard", "/wb/jadwal"];
 
 const WBLayout = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
@@ -67,7 +65,7 @@ const WBLayout = () => {
 
   const handleLogout = async () => {
     setSheetOpen(false);
-    await signOut(auth);
+    await logout();
     navigate("/login", { replace: true });
   };
 

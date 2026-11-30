@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { sendPasswordResetEmail } from "firebase/auth";
-import { auth } from "../../config/firebase";
+import { messageFromAuthError } from "../../lib/authErrors.js";
+import { supabase } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import LogoPKBM from "../../assets/logo.png";
 
@@ -41,9 +41,12 @@ const CalonLoginPage = () => {
     try {
       await loginWithEmail(email.trim().toLowerCase(), password);
       // Redirect diurus useEffect saat currentUser terisi.
-    } catch {
+    } catch (err) {
+      const msg = messageFromAuthError(err);
       setLocalErr(
-        "Email atau password salah. Jika Anda baru mendaftar, buat password dulu lewat tautan di email pendaftaran.",
+        msg === "Email atau password salah."
+          ? "Email atau password salah. Jika Anda baru mendaftar, buat password dulu lewat tautan di email pendaftaran."
+          : msg,
       );
       setLoading(false);
     }
@@ -58,7 +61,9 @@ const CalonLoginPage = () => {
   const handleReset = async (e) => {
     e.preventDefault();
     try {
-      await sendPasswordResetEmail(auth, resetEmail.trim().toLowerCase());
+      await supabase.auth.resetPasswordForEmail(resetEmail.trim().toLowerCase(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
     } catch {
       // Pesan generik dijaga sama walau email tidak terdaftar.
     } finally {

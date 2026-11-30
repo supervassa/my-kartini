@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faUpRightFromSquare } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 
 const millis = (ts) =>
@@ -15,15 +14,18 @@ const TugasWB = () => {
 
   useEffect(() => {
     if (!currentUser?.paket) return;
-    const q = query(
-      collection(db, "tugas"),
-      where("paket", "==", currentUser.paket),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setTugas(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setLoading(false);
+    return liveQuery({
+      tables: ["tugas"],
+      load: () => listRows("tugas", (q) => q.eq("paket", currentUser.paket)),
+      onData: (rows) => {
+        setTugas(rows);
+        setLoading(false);
+      },
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
     });
-    return unsubscribe;
   }, [currentUser?.paket]);
 
   // Kelompokkan per mapel, urut tugas terbaru dulu (di sisi klien — hindari composite index).

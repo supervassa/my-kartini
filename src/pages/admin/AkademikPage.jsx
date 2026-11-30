@@ -1,11 +1,4 @@
 import React, { useState, useEffect, useMemo } from "react";
-import {
-  collection,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
@@ -17,8 +10,8 @@ import {
 import TimePicker from "react-time-picker";
 import "react-time-picker/dist/TimePicker.css";
 import "react-clock/dist/Clock.css";
-import { db } from "../../config/firebase";
 import { useAuth } from "../../context/AuthContext";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import {
   createMapel,
   updateMapel,
@@ -29,7 +22,8 @@ import {
 } from "../../services/adminServices";
 
 const PAKET_TABS = ["Paket A", "Paket B", "Paket C"];
-const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "minggu"];
+// "Minggu" sesuai constraint schedules.hari di database (huruf kecil ditolak).
+const HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
 
 const emptyMapelForm = (paket) => ({ nama: "", paket });
 const emptyJadwalForm = (paket) => ({
@@ -60,25 +54,32 @@ const AkademikPage = () => {
   const [showPengajarSuggestions, setShowPengajarSuggestions] = useState(false);
 
   useEffect(() => {
-    const stopMapel = onSnapshot(
-      query(collection(db, "subjects"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setMapelList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    const stopMapel = liveQuery({
+      tables: ["subjects"],
+      load: () =>
+        listRows("subjects", (q) => q.order("created_at", { ascending: false })),
+      onData: (rows) => {
+        setMapelList(rows);
         setLoading(false);
       },
-    );
-    const stopJadwal = onSnapshot(
-      query(collection(db, "schedules"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setJadwalList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
       },
-    );
-    const stopPengajar = onSnapshot(
-      query(collection(db, "users"), where("kd_role", "==", 33)),
-      (snap) => {
-        setPengajarList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      },
-    );
+    });
+    const stopJadwal = liveQuery({
+      tables: ["schedules"],
+      load: () =>
+        listRows("schedules", (q) => q.order("created_at", { ascending: false })),
+      onData: (rows) => setJadwalList(rows),
+      onError: (err) => console.error(err),
+    });
+    const stopPengajar = liveQuery({
+      tables: ["users"],
+      load: () => listRows("users", (q) => q.eq("kd_role", 33)),
+      onData: (rows) => setPengajarList(rows),
+      onError: (err) => console.error(err),
+    });
     return () => {
       stopMapel();
       stopJadwal();

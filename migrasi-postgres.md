@@ -178,3 +178,37 @@ Catatan:
 - Password generator memakai 1 kata dari 15 dan 3 digit (2..9). Entropinya sekitar 13 bit. Itu disengaja supaya mudah dibacakan lewat telepon, tapi lemah terhadap tebakan. Mitigasi: rate limit Auth Supabase dan minta WB ganti password saat login pertama.
 - Kalau reset gagal setelah password Auth berubah tapi sebelum tersimpan, respons `store-failed` dikembalikan tanpa password. Admin harus reset ulang.
 - Password WB sekarang bisa ikut dipindah ke Supabase Auth (dibuka dari `wb_secrets` lewat impor). Ini opsi untuk strategi password WB. Pengajar, admin, dan calon tidak punya password tersimpan, jadi tetap perlu reset email.
+
+## Status (2026-11-30): kode aplikasi sudah pindah ke Supabase
+
+Sudah selesai (kode, belum diuji terhadap project Supabase):
+- Klien dan lapisan data: `src/config/supabase.js`, `src/lib/db/` (mapper, crud, realtime), `src/lib/edge.js`, `src/lib/authErrors.js`.
+- Auth: `src/context/AuthContext.jsx` memakai Supabase Auth. Login Google sekarang redirect.
+- Semua services dan semua halaman (admin, WB, pengajar, calon, guest, superadmin, login) sudah tidak mengimpor Firebase. `src/config/firebase.js` dan paket `firebase` sudah dihapus. `firebase-admin` tetap dipakai skrip ekspor.
+- Halaman reset password baru: `src/pages/auth/ResetPasswordPage.jsx` di `/reset-password`. Semua tautan reset mengarah ke sana.
+- Edge Functions (belum di-deploy): `wb-secret` (reveal dan reset password WB dan pengajar), `admin-users` (buat akun WB, pengajar, admin; hapus akun; kirim email reset), `register-calon` (pendaftaran calon).
+- Migrasi database: `supabase/migrations/` (4 file). Tes RLS lokal: 85 lulus.
+- Pipeline impor: `scripts/migrate/transform.mjs` (17 tes lulus) dan `scripts/migrate/import-supabase.mjs` (dry run saja; `--apply` belum dijalankan).
+- `vite build` lolos. Lint hanya menyisakan error `React is defined but never used` yang sudah ada sebelum migrasi.
+
+Belum diuji:
+- Tidak ada project Supabase, jadi tidak ada uji runtime: query RLS dari klien, realtime end-to-end, Edge Functions, dan login.
+
+Perlu dilakukan (urutan):
+1. Buat project Supabase Cloud. Jalankan `supabase db push` untuk 4 migrasi.
+2. Set secrets: `WB_SECRET_KEY_V1`, `WB_SECRET_CURRENT_VERSION`, `APP_URL`, `APP_ORIGIN` (opsional). Deploy `wb-secret`, `admin-users`, `register-calon`.
+3. Auth: Site URL dan Redirect URLs (`/login`, `/reset-password`). Aktifkan provider Google bila dipakai.
+4. Uji WB pertama: domain sintetis `wb.pkbm-kartini.local` dan `pengajar.pkbm-kartini.local` harus diterima GoTrue. Bila ditolak, ganti domain di `src/utils/wbLogin.js` dan di `admin-users` (keduanya harus sama).
+5. Ekspor Firestore: `export-firestore.mjs` dan `export-wb-secrets.ts` (perlu service account dan `WB_SECRET_KEY_V1` yang sama dengan secrets Supabase).
+6. Impor: dry run dulu, periksa `out/import-report.json`, lalu `--apply`. Pilih `--wb-passwords=carry` (password lama tetap berlaku) atau `reset`. Non-WB: `--send-reset` bila ingin kirim email set-password.
+
+Risiko dan catatan:
+- `liveQuery` memuat ulang seluruh hasil setiap ada perubahan. Halaman berita, pendaftaran, dan presensi membawa kolom base64 besar. Perbaikan: pindahkan foto ke Supabase Storage dan pisahkan daftar dari media.
+- Foto WB tidak realtime lintas pengguna (`wb_photos` tidak di publikasi realtime). Ini disengaja.
+- Kartu "Pendaftar Menunggu" di dashboard mencari status `PENDING`, padahal status yang dipakai sistem `MENUNGGU_VERIFIKASI`. Bug ini sudah ada sebelum migrasi dan belum diubah.
+- Hari "Minggu" di Akademik sekarang `Minggu` (sesuai constraint database).
+- Email antrean lama (`mail`) tidak dikirim ulang saat impor. Status `failed` dengan catatan.
+- Menghapus sesi kelas yang sudah punya presensi ditolak FK. Pesan minta hapus presensi dulu.
+- Pengajar: rules Firestore lama tidak punya aturan untuk `pengajarSecrets`, jadi penyimpanan password pengajar kemungkinan gagal di produksi lama. Sekarang masuk `wb_secrets`.
+- `register-calon` bersifat publik dan belum ada rate limit.
+- `scripts/cleanup-wb.mjs` masih menargetkan Firebase. Jangan dijalankan terhadap Supabase.

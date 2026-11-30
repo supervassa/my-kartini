@@ -1,18 +1,16 @@
 import React, { useState } from "react";
 import { Outlet, Link, useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
-import { auth } from "../config/firebase";
-import { signOut } from "firebase/auth";
+import { useAuth } from "../../context/AuthContext";
 
 const WBLayout = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await logout();
       navigate("/login", { replace: true });
     } catch (error) {
       console.error("Gagal logout:", error);

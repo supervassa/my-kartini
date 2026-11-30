@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { doc, onSnapshot } from "firebase/firestore";
-import { signOut } from "firebase/auth";
-import { auth, db } from "../../config/firebase";
 import { useAuth } from "../../context/AuthContext";
+import { getRow, liveQuery } from "../../lib/db/index.js";
 import {
   formatCountdown,
   markRegistrationExpired,
@@ -40,10 +38,11 @@ const Panel = ({ tone = "slate", title, children }) => {
 
 const LogoutButton = () => {
   const navigate = useNavigate();
+  const { logout } = useAuth();
   return (
     <button
       onClick={async () => {
-        await signOut(auth);
+        await logout();
         navigate("/pendaftaran/login", { replace: true });
       }}
       className="mt-4 px-4 py-2 text-sm bg-slate-800 text-white rounded-lg font-semibold hover:bg-slate-900"
@@ -67,8 +66,11 @@ const TagihanPendaftaranPage = () => {
 
   useEffect(() => {
     if (!uid) return undefined;
-    return onSnapshot(doc(db, "registrations", uid), (snap) => {
-      setReg(snap.exists() ? { id: snap.id, ...snap.data() } : null);
+    return liveQuery({
+      tables: ["registrations"],
+      load: () => getRow("registrations", uid),
+      onData: setReg,
+      onError: (err) => console.error(err),
     });
   }, [uid]);
 

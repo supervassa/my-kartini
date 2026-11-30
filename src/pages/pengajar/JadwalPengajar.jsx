@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCalendarDays,
@@ -9,7 +8,7 @@ import {
   faStop,
   faUsers,
 } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import {
   startClassSession,
@@ -62,24 +61,28 @@ const JadwalPengajar = () => {
   const finalizeAttempted = useRef(new Set());
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, "schedules"), (snapshot) => {
-      setJadwal(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setLoading(false);
+    return liveQuery({
+      tables: ["schedules"],
+      load: () => listRows("schedules"),
+      onData: (rows) => {
+        setJadwal(rows);
+        setLoading(false);
+      },
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
     });
-    return unsubscribe;
   }, []);
 
   useEffect(() => {
-    const q = query(
-      collection(db, "classSessions"),
-      where("tanggal", "==", todayISO()),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setSessionsToday(
-        snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
-      );
+    return liveQuery({
+      tables: ["class_sessions"],
+      load: () =>
+        listRows("class_sessions", (q) => q.eq("tanggal", todayISO())),
+      onData: setSessionsToday,
+      onError: (err) => console.error(err),
     });
-    return unsubscribe;
   }, []);
 
   useEffect(() => {
@@ -88,15 +91,13 @@ const JadwalPengajar = () => {
   }, []);
 
   useEffect(() => {
-    // Rule users membolehkan pengajar list HANYA jika query memfilter role == 'wb'
-    // (harus field yang sama persis dengan rule, bukan kd_role).
-    const unsubscribe = onSnapshot(
-      query(collection(db, "users"), where("role", "==", "wb")),
-      (snapshot) => {
-        setWbList(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      },
-    );
-    return unsubscribe;
+    // RLS users hanya membolehkan pengajar membaca baris role 'wb' (lihat users_select).
+    return liveQuery({
+      tables: ["users"],
+      load: () => listRows("users", (q) => q.eq("role", "wb")),
+      onData: setWbList,
+      onError: (err) => console.error(err),
+    });
   }, []);
 
   // Roster kehadiran: siapa dari WB paket ini yang sudah presensi di sesi hari ini.
@@ -105,24 +106,24 @@ const JadwalPengajar = () => {
   useEffect(() => {
     if (!detailItem) return;
     const session = sessionsToday.find((s) => s.scheduleId === detailItem.id);
-    // Rule presensi: pengajar hanya boleh baca presensi sesi yang DIA mulai sendiri
-    // (isPengajarOfSession). Sesi milik pengajar lain -> permission-denied, jadi di-skip.
+    // RLS presensi: pengajar hanya boleh baca presensi sesi yang DIA mulai sendiri
+    // (is_pengajar_of_session). Sesi milik pengajar lain di-skip, tidak diminta.
     if (!session || session.pengajarId !== currentUser.uid) return;
-    const q = query(
-      collection(db, "presensi"),
-      where("sessionId", "==", session.id),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setCheckedInSessionId(session.id);
-      setCheckedInIds(new Set(snapshot.docs.map((d) => d.data().wbId)));
+    return liveQuery({
+      tables: ["presensi"],
+      load: () => listRows("presensi", (q) => q.eq("session_id", session.id)),
+      onData: (rows) => {
+        setCheckedInSessionId(session.id);
+        setCheckedInIds(new Set(rows.map((r) => r.wbId)));
+      },
+      onError: (err) => console.error(err),
     });
-    return unsubscribe;
   }, [detailItem, sessionsToday, currentUser]);
 
   // Finalisasi otomatis: begitu sesi berakhir (distop atau durasi habis) sambil pengajar
   // masih di halaman ini, WB yang belum presensi langsung ditandai Alpa. finalizeAttempted
   // (ref, bukan state) mencegah percobaan berulang tiap detik selagi request pertama diproses;
-  // rules-nya sendiri (finalizedAt cuma boleh sekali) jadi pengaman terakhir kalau tetap balapan.
+  // guard class_sessions di database (finalized_at cuma boleh sekali) jadi pengaman terakhir kalau tetap balapan.
   useEffect(() => {
     sessionsToday.forEach((session) => {
       if (session.finalizedAt || session.pengajarId !== currentUser.uid) return;

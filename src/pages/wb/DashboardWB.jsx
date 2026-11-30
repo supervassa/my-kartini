@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faArrowUpRightFromSquare,
@@ -9,7 +8,7 @@ import {
   faChevronDown,
   faEllipsisVertical,
 } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import { useWBPhoto } from "../../hooks/useWBPhoto";
 import NotificationBell from "../../components/common/NotificationBell";
@@ -62,14 +61,18 @@ const DashboardWB = () => {
 
   useEffect(() => {
     if (!uid) return undefined;
-    const stopPresensi = onSnapshot(
-      query(collection(db, "presensi"), where("wbId", "==", uid)),
-      (snap) => setPresensi(snap.docs.map((d) => d.data())),
-    );
-    const stopTagihan = onSnapshot(
-      query(collection(db, "invoices"), where("wbId", "==", uid)),
-      (snap) => setTagihan(snap.docs.map((d) => d.data())),
-    );
+    const stopPresensi = liveQuery({
+      tables: ["presensi"],
+      load: () => listRows("presensi", (q) => q.eq("wb_id", uid)),
+      onData: (rows) => setPresensi(rows),
+      onError: (err) => console.error(err),
+    });
+    const stopTagihan = liveQuery({
+      tables: ["invoices"],
+      load: () => listRows("invoices", (q) => q.eq("wb_id", uid)),
+      onData: (rows) => setTagihan(rows),
+      onError: (err) => console.error(err),
+    });
     return () => {
       stopPresensi();
       stopTagihan();
@@ -78,18 +81,24 @@ const DashboardWB = () => {
 
   useEffect(() => {
     if (!paket) return undefined;
-    const stopTugas = onSnapshot(
-      query(collection(db, "tugas"), where("paket", "==", paket)),
-      (snap) => setTugas(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-    );
-    const stopMapel = onSnapshot(
-      query(collection(db, "subjects"), where("paket", "==", paket)),
-      (snap) => setMapel(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-    );
-    const stopJadwal = onSnapshot(
-      query(collection(db, "schedules"), where("paket", "==", paket)),
-      (snap) => setJadwal(snap.docs.map((d) => d.data())),
-    );
+    const stopTugas = liveQuery({
+      tables: ["tugas"],
+      load: () => listRows("tugas", (q) => q.eq("paket", paket)),
+      onData: (rows) => setTugas(rows),
+      onError: (err) => console.error(err),
+    });
+    const stopMapel = liveQuery({
+      tables: ["subjects"],
+      load: () => listRows("subjects", (q) => q.eq("paket", paket)),
+      onData: (rows) => setMapel(rows),
+      onError: (err) => console.error(err),
+    });
+    const stopJadwal = liveQuery({
+      tables: ["schedules"],
+      load: () => listRows("schedules", (q) => q.eq("paket", paket)),
+      onData: (rows) => setJadwal(rows),
+      onError: (err) => console.error(err),
+    });
     return () => {
       stopTugas();
       stopMapel();

@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPlus } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase.js";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext.jsx";
 import {
   createAdmin,
@@ -21,6 +20,14 @@ const formatDate = (value) =>
 
 const EMPTY_FORM = { nama: "", username: "", email: "", password: "" };
 
+// Error pembuatan admin datang dari Edge Function dengan err.code (email-taken, username-taken, ...).
+const createAdminErrorMessage = (error) => {
+  if (error.code === "email-taken") return "Email tersebut sudah digunakan.";
+  if (error.code === "username-taken") return "Username tersebut sudah digunakan.";
+  if (error.code) return error.message;
+  return "Akun admin belum dapat dibuat. Periksa data dan koneksi, lalu coba lagi.";
+};
+
 const FORM_FIELDS = [
   ["nama", "Nama lengkap", "text", "off"],
   ["username", "Username", "text", "off"],
@@ -38,22 +45,25 @@ const AdminManagementPage = () => {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      query(collection(db, "admins"), orderBy("createdAt", "desc")),
-      (snapshot) => {
-        setAdmins(
-          snapshot.docs.map((item) => ({ id: item.id, ...item.data() })),
-        );
+    return liveQuery({
+      tables: ["users"],
+      load: () =>
+        listRows("users", (q) =>
+          q
+            .in("role", ["admin", "superadmin"])
+            .order("created_at", { ascending: false }),
+        ),
+      onData: (rows) => {
+        setAdmins(rows);
         setLoading(false);
       },
-      () => {
+      onError: () => {
         setMessage(
-          "Data admin tidak dapat dimuat. Pastikan Firestore Rules sudah dideploy.",
+          "Data admin tidak dapat dimuat. Periksa koneksi lalu muat ulang halaman.",
         );
         setLoading(false);
       },
-    );
-    return unsubscribe;
+    });
   }, []);
 
   const handleCreate = async (event) => {
@@ -66,11 +76,7 @@ const AdminManagementPage = () => {
       setModalOpen(false);
       setMessage("Akun admin berhasil dibuat.");
     } catch (error) {
-      setMessage(
-        error.code === "auth/email-already-in-use"
-          ? "Email tersebut sudah digunakan."
-          : "Akun admin belum dapat dibuat. Periksa data dan Rules Firestore.",
-      );
+      setMessage(createAdminErrorMessage(error));
     } finally {
       setSaving(false);
     }

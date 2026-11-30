@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCamera,
@@ -8,7 +7,7 @@ import {
   faLock,
   faTriangleExclamation,
 } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import {
   checkinPresensi,
@@ -53,38 +52,41 @@ const PresensiWB = () => {
   const paket = currentUser?.paket;
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, "schedules"), (snapshot) => {
-      setJadwal(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setLoading(false);
+    return liveQuery({
+      tables: ["schedules"],
+      load: () => listRows("schedules"),
+      onData: (rows) => {
+        setJadwal(rows);
+        setLoading(false);
+      },
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
     });
-    return unsubscribe;
   }, []);
 
   useEffect(() => {
-    const q = query(
-      collection(db, "classSessions"),
-      where("tanggal", "==", todayISO()),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setSessionsToday(
-        snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
-      );
+    return liveQuery({
+      tables: ["class_sessions"],
+      load: () =>
+        listRows("class_sessions", (q) => q.eq("tanggal", todayISO())),
+      onData: (rows) => setSessionsToday(rows),
+      onError: (err) => console.error(err),
     });
-    return unsubscribe;
   }, []);
 
   useEffect(() => {
-    const q = query(
-      collection(db, "presensi"),
-      where("wbId", "==", currentUser.uid),
-      where("tanggal", "==", todayISO()),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setCheckedInSessionIds(
-        new Set(snapshot.docs.map((d) => d.data().sessionId)),
-      );
+    return liveQuery({
+      tables: ["presensi"],
+      load: () =>
+        listRows("presensi", (q) =>
+          q.eq("wb_id", currentUser.uid).eq("tanggal", todayISO()),
+        ),
+      onData: (rows) =>
+        setCheckedInSessionIds(new Set(rows.map((r) => r.sessionId))),
+      onError: (err) => console.error(err),
     });
-    return unsubscribe;
   }, [currentUser.uid]);
 
   useEffect(() => {
@@ -93,14 +95,12 @@ const PresensiWB = () => {
   }, []);
 
   useEffect(() => {
-    const q = query(
-      collection(db, "invoices"),
-      where("wbId", "==", currentUser.uid),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setInvoices(snapshot.docs.map((d) => d.data()));
+    return liveQuery({
+      tables: ["invoices"],
+      load: () => listRows("invoices", (q) => q.eq("wb_id", currentUser.uid)),
+      onData: (rows) => setInvoices(rows),
+      onError: (err) => console.error(err),
     });
-    return unsubscribe;
   }, [currentUser.uid]);
 
   const hasTunggakan = invoices.some((inv) => inv.status !== "LUNAS");

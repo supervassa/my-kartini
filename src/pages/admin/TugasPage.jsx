@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faPlus,
@@ -8,7 +7,7 @@ import {
   faTrash,
   faUpRightFromSquare,
 } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import { createTugas, updateTugas, deleteTugas } from "../../services/adminServices";
 import SelectField from "../../components/common/SelectField";
@@ -28,17 +27,26 @@ const TugasPage = () => {
   const [form, setForm] = useState(EMPTY_FORM);
 
   useEffect(() => {
-    const stopMapel = onSnapshot(
-      query(collection(db, "subjects"), orderBy("createdAt", "desc")),
-      (snap) => setMapelList(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-    );
-    const stopTugas = onSnapshot(
-      query(collection(db, "tugas"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setTugasList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    const stopMapel = liveQuery({
+      tables: ["subjects"],
+      load: () =>
+        listRows("subjects", (q) => q.order("created_at", { ascending: false })),
+      onData: (rows) => setMapelList(rows),
+      onError: (err) => console.error(err),
+    });
+    const stopTugas = liveQuery({
+      tables: ["tugas"],
+      load: () =>
+        listRows("tugas", (q) => q.order("created_at", { ascending: false })),
+      onData: (rows) => {
+        setTugasList(rows);
         setLoading(false);
       },
-    );
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
+    });
     return () => {
       stopMapel();
       stopTugas();

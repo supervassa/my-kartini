@@ -1,24 +1,16 @@
-// Edge Function: lihat dan reset password WB (pengganti getWBPassword dan
-// resetWBPassword di src/services/adminServices.js).
+// Edge Function: lihat dan reset password WB atau pengajar.
+// Pengganti getWBPassword/resetWBPassword dan getPengajarPassword/resetPengajarPassword.
 //
 // Hanya admin/superadmin yang masih aktif. Setiap aksi dicatat di audit_logs.
+// Secrets yang perlu diatur (lihat deploy/README.md dan migrasi-postgres.md):
+//   WB_SECRET_KEY_V1, WB_SECRET_CURRENT_VERSION, APP_ORIGIN (opsional, CORS)
 //
-// Secrets yang perlu diatur (JANGAN di repo):
-//   supabase secrets set WB_SECRET_KEY_V1=<base64 32 byte>
-//   supabase secrets set WB_SECRET_CURRENT_VERSION=1
-//   supabase secrets set APP_ORIGIN=https://<domain-aplikasi>   (opsional, untuk CORS)
-// Rotasi kunci: tambah WB_SECRET_KEY_V2, lalu set WB_SECRET_CURRENT_VERSION=2.
-// Data versi lama tetap bisa dibaca selama WB_SECRET_KEY_V1 masih ada.
-//
-// SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY disediakan Supabase.
+// Request: POST { action: "reveal" | "reset", userId: "<id users>" }
+// (wbId tetap diterima sebagai alias untuk klien lama)
 
-import { createClient } from 'npm:@supabase/supabase-js@2.49.1';
-import {
-  decryptWbSecret,
-  encryptWbSecret,
-  generateWbPassword,
-  type KeyMap,
-} from '../_shared/wbSecret.ts';
+import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
+import { decryptWbSecret, encryptWbSecret, generateWbPassword } from '../_shared/wbSecret.ts';
+import { loadKeys } from '../_shared/secretKeys.ts';
 
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': Deno.env.get('APP_ORIGIN') ?? '*',
@@ -31,19 +23,6 @@ function json(status: number, body: Record<string, unknown>): Response {
     status,
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });
-}
-
-function loadKeys(): { keys: KeyMap; current: number } {
-  const keys: KeyMap = {};
-  for (const [name, value] of Object.entries(Deno.env.toObject())) {
-    const m = /^WB_SECRET_KEY_V(\d+)$/.exec(name);
-    if (m && value) keys[Number(m[1])] = value;
-  }
-  const current = Number(Deno.env.get('WB_SECRET_CURRENT_VERSION'));
-  if (!keys[current]) {
-    throw new Error('WB_SECRET_CURRENT_VERSION tidak punya WB_SECRET_KEY_V<n> yang sesuai');
-  }
-  return { keys, current };
 }
 
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } };
@@ -75,31 +54,34 @@ Deno.serve(async (req) => {
     }
 
     // 3. Input.
-    let body: { action?: unknown; wbId?: unknown };
+    let body: { action?: unknown; userId?: unknown; wbId?: unknown };
     try {
       body = await req.json();
     } catch {
       return json(400, { error: 'bad-json' });
     }
-    const wbId = typeof body.wbId === 'string' ? body.wbId.trim() : '';
-    if (!wbId || (body.action !== 'reveal' && body.action !== 'reset')) {
+    const rawId = typeof body.userId === 'string' ? body.userId : body.wbId;
+    const userId = typeof rawId === 'string' ? rawId.trim() : '';
+    if (!userId || (body.action !== 'reveal' && body.action !== 'reset')) {
       return json(400, { error: 'bad-request' });
     }
 
-    const { data: wb } = await admin
+    const { data: target } = await admin
       .from('users')
-      .select('id, auth_id, role')
-      .eq('id', wbId)
+      .select('id, auth_id, role, nama, email')
+      .eq('id', userId)
       .maybeSingle();
-    if (!wb || wb.role !== 'wb') return json(404, { error: 'wb-not-found' });
+    if (!target || !['wb', 'pengajar'].includes(target.role)) {
+      return json(404, { error: 'user-not-found' });
+    }
 
     // Audit dicatat lebih dulu. Kalau gagal, aksi dibatalkan.
     const writeAudit = async (action: 'READ_SECRET' | 'RESET_SECRET') => {
       const { error } = await admin.from('audit_logs').insert({
         id: crypto.randomUUID(),
         action,
-        module: 'MANAJEMEN_WB',
-        target_id: wb.id,
+        module: 'MANAJEMEN_' + (target.role === 'wb' ? 'WB' : 'PENGAJAR'),
+        target_id: target.id,
         target_type: 'USER',
         performed_by: actor.id,
         performed_by_name: actor.nama,
@@ -115,29 +97,29 @@ Deno.serve(async (req) => {
       const { data: secret, error: secretError } = await admin
         .from('wb_secrets')
         .select('ciphertext, key_version')
-        .eq('user_id', wb.id)
+        .eq('user_id', target.id)
         .maybeSingle();
       if (secretError) return json(500, { error: 'db-error' });
       if (!secret) return json(404, { error: 'secret-not-found' });
       if (await writeAudit('READ_SECRET')) return json(500, { error: 'audit-failed' });
 
       const { keys } = loadKeys();
-      const password = await decryptWbSecret(secret.ciphertext, wb.id, secret.key_version, keys);
+      const password = await decryptWbSecret(secret.ciphertext, target.id, secret.key_version, keys);
       return json(200, { password });
     }
 
     // 4b. Reset: password baru, diganti di Auth, lalu disimpan terenkripsi.
-    if (!wb.auth_id) return json(409, { error: 'wb-no-auth-account' });
+    if (!target.auth_id) return json(409, { error: 'no-auth-account' });
     if (await writeAudit('RESET_SECRET')) return json(500, { error: 'audit-failed' });
 
     const password = generateWbPassword();
-    const { error: updateError } = await admin.auth.admin.updateUserById(wb.auth_id, { password });
+    const { error: updateError } = await admin.auth.admin.updateUserById(target.auth_id, { password });
     if (updateError) return json(500, { error: 'auth-update-failed' });
 
     const { keys, current } = loadKeys();
-    const sealed = await encryptWbSecret(password, wb.id, current, keys);
+    const sealed = await encryptWbSecret(password, target.id, current, keys);
     const { error: storeError } = await admin.from('wb_secrets').upsert({
-      user_id: wb.id,
+      user_id: target.id,
       ciphertext: sealed.ciphertext,
       key_version: sealed.keyVersion,
       updated_at: new Date().toISOString(),

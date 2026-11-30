@@ -1,30 +1,15 @@
-import { auth, db } from "../config/firebase";
 import {
-  collection,
-  doc,
-  addDoc,
-  getDoc,
-  getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  deleteField,
-  serverTimestamp,
-  query,
-  where,
-} from "firebase/firestore";
-import {
-  createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signOut,
-  updatePassword,
-} from "firebase/auth";
-import { getSecondaryAuth } from "./adminManagement.js";
+  deleteRow,
+  getRow,
+  insertRow,
+  listRows,
+  nowIso,
+  updateRow,
+  upsertRow,
+} from "../lib/db/index.js";
+import { invokeEdge } from "../lib/edge.js";
 import {
   buildPengajarLoginEmail,
-  buildWbLoginEmail,
-  generateWbPassword,
   isValidNIK,
   isValidUsernamePengajar,
   normalizeUsernamePengajar,
@@ -40,66 +25,17 @@ const CURRENT_TAHUN_AJARAN = (() => {
   return `${y}/${y + 1}`;
 })();
 
-// Antrean email mengikuti skema Firebase "Trigger Email from Firestore" extension.
-// Tanpa extension terpasang, dokumen ini tidak terkirim (dormant) — bukan error.
+// Pilih hanya kolom yang ada di tabel. Data form tidak boleh membawa kolom asing ke database.
+const pick = (obj, keys) =>
+  Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
+
+// Antrean email (tabel mail_outbox). Pengirim email dikerjakan worker terpisah yang belum dibuat,
+// jadi baris ini menunggu di antrean (dormant), bukan error.
 export const queueEmail = async ({ to, subject, html }) => {
   try {
-    await addDoc(collection(db, "mail"), { to, message: { subject, html } });
+    await insertRow("mail_outbox", { to, message: { subject, html } });
   } catch (err) {
     console.warn("Antrean email belum dapat ditulis:", err);
-  }
-};
-
-// Password sementara acak; akun sesungguhnya diaktifkan lewat email set-password.
-const generateTempPassword = () => `Tmp-${crypto.randomUUID()}`;
-
-// Buat akun Firebase Auth + dokumen users/{uid}.
-// - Default: password acak sekali pakai + kirim email set-password (dipakai Pengajar).
-// - Jika `password` diberikan: dipakai apa adanya. Jika `sendResetEmail` false: email dilewati
-//   (dipakai WB — kredensialnya dicetak admin, bukan lewat email).
-const createAuthAccount = async ({
-  nama,
-  email,
-  kd_role,
-  role,
-  status = true,
-  extra = {},
-  password,
-  sendResetEmail = true,
-}) => {
-  const secondaryAuth = getSecondaryAuth();
-  const cleanEmail = email.trim().toLowerCase();
-  try {
-    const credential = await createUserWithEmailAndPassword(
-      secondaryAuth,
-      cleanEmail,
-      password || generateTempPassword(),
-    );
-    const uid = credential.user.uid;
-    try {
-      await setDoc(doc(db, "users", uid), {
-        ...extra,
-        nama,
-        email: cleanEmail,
-        role,
-        kd_role,
-        status,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      // Profil gagal ditulis: buang akun Auth yang baru dibuat. Kalau dibiarkan, akun jadi yatim:
-      // bisa login tapi selalu ditolak AuthContext ("Data pengguna tidak ditemukan di sistem").
-      // Akun ini masih user aktif di secondaryAuth, jadi bisa dihapus langsung dari sini.
-      await credential.user.delete().catch(() => {});
-      throw err;
-    }
-    if (sendResetEmail) {
-      await sendPasswordResetEmail(secondaryAuth, cleanEmail);
-    }
-    return uid;
-  } finally {
-    await signOut(secondaryAuth);
   }
 };
 
@@ -112,7 +48,7 @@ export const createAuditLog = async (
   metadata = {},
 ) => {
   try {
-    await addDoc(collection(db, "auditLogs"), {
+    await insertRow("audit_logs", {
       action,
       module: moduleName,
       targetId,
@@ -120,7 +56,7 @@ export const createAuditLog = async (
       performedBy: actor?.uid || "system",
       performedByName: actor?.nama || actor?.displayName || "Admin",
       performedByEmail: actor?.email || "",
-      timestamp: serverTimestamp(),
+      timestamp: nowIso(),
       metadata,
     });
   } catch (err) {
@@ -128,24 +64,18 @@ export const createAuditLog = async (
   }
 };
 
-// Update field data (bukan email/status) pada dokumen users/{id}.
+// Update field data (bukan email/status) pada baris users.
 const updateUserRecord = async (userId, data, actor, moduleName) => {
-  await updateDoc(doc(db, "users", userId), {
-    ...data,
-    updatedAt: serverTimestamp(),
-  });
+  await updateRow("users", userId, data);
   await createAuditLog(actor, "UPDATE", moduleName, userId, {
     nama: data.nama,
   });
 };
 
-// Toggle status aktif/nonaktif pada dokumen users/{id}.
+// Toggle status aktif/nonaktif pada staf dan pengajar (kolom status_aktif).
 const toggleUserStatus = async (user, actor, moduleName) => {
   const nextStatus = !(user.status !== false);
-  await updateDoc(doc(db, "users", user.id), {
-    status: nextStatus,
-    updatedAt: serverTimestamp(),
-  });
+  await updateRow("users", user.id, { status: nextStatus });
   await createAuditLog(
     actor,
     nextStatus ? "ACTIVATE" : "DEACTIVATE",
@@ -156,23 +86,23 @@ const toggleUserStatus = async (user, actor, moduleName) => {
   return nextStatus;
 };
 
-// Hapus dokumen profil users/{id}. Akun Firebase Auth di baliknya tidak ikut terhapus
-// (butuh Admin SDK/Cloud Function) — tapi tanpa dokumen ini, AuthContext menolak login
-// ("Data pengguna tidak ditemukan di sistem"), jadi akses ke aplikasi sudah tercabut.
-const deleteUserRecord = async (user, actor, moduleName) => {
-  await deleteDoc(doc(db, "users", user.id));
-  await createAuditLog(actor, "DELETE", moduleName, user.id, {
-    nama: user.nama,
-    email: user.email,
-  });
+// Password tersimpan (terenkripsi) untuk WB atau pengajar. Null bila belum ada (akun lama).
+const revealSecret = async (userId) => {
+  try {
+    const res = await invokeEdge("wb-secret", { action: "reveal", userId });
+    return res?.password ?? null;
+  } catch (err) {
+    if (err.code === "secret-not-found") return null;
+    throw err;
+  }
 };
 
 // --- 1. MANAJEMEN WARGA BELAJAR (WB) ---
 // WB login pakai Nomor Induk (angka) + password yang di-generate & dicetak admin, BUKAN email.
-// Nomor Induk dipetakan ke synthetic email (buildWbLoginEmail) di balik layar.
+// Nomor Induk dipetakan ke synthetic email di sisi server (admin-users).
 
-// Field opsional WB yang, bila diisi, ikut disimpan di dokumen users/{uid}
-// (harus sinkron dengan isValidWBProfileShape di firestore.rules).
+// Field opsional WB yang, bila diisi, ikut disimpan di profil (harus sinkron dengan
+// kolom di tabel users dan WB_PROFILE_COLUMNS di supabase/functions/admin-users).
 export const WB_OPTIONAL_FIELDS = [
   "noHp",
   "emailKontak",
@@ -190,7 +120,7 @@ export const WB_OPTIONAL_FIELDS = [
 
 // Field yang boleh diubah SENDIRI oleh WB di halaman Profil. Sisanya (NISN, NIK,
 // paket, tahunAngkatan, tingkat, status, nomorInduk, email) hanya via admin —
-// ditegakkan di firestore.rules isValidWBSelfProfileUpdate.
+// ditegakkan oleh guard users_guard di database.
 export const WB_SELF_EDITABLE_FIELDS = [
   "nama",
   "emailKontak",
@@ -223,137 +153,42 @@ export const buildWbProfileFields = (dataWB) => {
   return out;
 };
 
+// Pembuatan akun dilakukan Edge Function admin-users (service role). Di sana juga
+// password di-generate, dienkripsi, dan dicatat ke audit. Error NIK/Nomor Induk ganda
+// datang dengan err.code "nik-taken" atau "nomor-induk-taken".
 export const createWB = async (dataWB, actor) => {
   const { nama, nomorInduk, paket, tahunAngkatan, nik } = dataWB;
-  const ni = String(nomorInduk).trim();
   const nikClean = String(nik || "").trim();
   if (!isValidNIK(nikClean)) {
     throw new Error("NIK wajib diisi dan harus 16 digit angka.");
   }
-
-  // Cek awal indeks NIK — mencegah akun Auth "yatim" di kasus umum. Jaminan keras
-  // tetap pada penulisan wbNik/{nik} di bawah (rules menolak overwrite path yang ada).
-  const nikRef = doc(db, "wbNik", nikClean);
-  if ((await getDoc(nikRef)).exists()) {
-    throw new Error("NIK sudah terdaftar atas nama Warga Belajar lain.");
-  }
-
-  const password = generateWbPassword();
-  const extra = {
-    ...buildWbProfileFields(dataWB),
-    nomorInduk: ni,
+  const res = await invokeEdge("admin-users", {
+    action: "createWb",
+    nama,
+    nik: nikClean,
+    nomorInduk: String(nomorInduk).trim(),
     paket,
     tahunAngkatan,
-    nik: nikClean,
-  };
-
-  let uid;
-  try {
-    uid = await createAuthAccount({
-      nama,
-      email: buildWbLoginEmail(ni),
-      kd_role: 22,
-      role: "wb",
-      status: "AKTIF",
-      extra,
-      password,
-      sendResetEmail: false,
-    });
-  } catch (err) {
-    if (err.code === "auth/email-already-in-use") {
-      throw new Error("Nomor Induk sudah dipakai Warga Belajar lain.", {
-        cause: err,
-      });
-    }
-    throw err;
-  }
-
-  // Indeks unik NIK. Penulisan ke path yang sudah ada dievaluasi sebagai "update"
-  // dan ditolak rules, jadi ini penjaga keras terhadap WB dobel.
-  try {
-    await setDoc(nikRef, {
-      uid,
-      nik: nikClean,
-      createdAt: serverTimestamp(),
-    });
-  } catch (err) {
-    // NIK dobel yang lolos cek awal (mis. dua proses paralel): buang dokumen users
-    // yang terlanjur dibuat. Akun Firebase Auth-nya dibersihkan lewat scripts/cleanup-wb.
-    await deleteDoc(doc(db, "users", uid)).catch(() => {});
-    throw new Error("NIK sudah terdaftar atas nama Warga Belajar lain.", {
-      cause: err,
-    });
-  }
-
-  // Simpan password supaya admin/superadmin bisa membacakannya lagi (WB lupa) & mereset.
-  // Rules: wbSecrets hanya bisa diakses staff, WB tidak bisa baca miliknya sendiri.
-  await setDoc(doc(db, "wbSecrets", uid), {
-    pwd: password,
-    nomorInduk: ni,
-    updatedAt: serverTimestamp(),
+    ...buildWbProfileFields(dataWB),
   });
-
-  await createAuditLog(actor, "CREATE", "MANAJEMEN_WB", uid, {
-    nama,
-    nomorInduk: ni,
-  });
-  return { uid, nomorInduk: ni, password };
+  void actor; // pencatatan audit ada di server, memakai identitas pemanggil
+  return { uid: res.uid, nomorInduk: res.nomorInduk, password: res.password };
 };
 
-// Baca password WB tersimpan — untuk dibacakan ke WB yang lupa. Staff-only via rules.
-export const getWBPassword = async (wb) => {
-  const snap = await getDoc(doc(db, "wbSecrets", wb.id));
-  return snap.exists() ? snap.data().pwd || null : null;
-};
+// Baca password WB tersimpan — untuk dibacakan ke WB yang lupa. Hanya staf (Edge Function).
+export const getWBPassword = (wb) => revealSecret(wb.id);
 
-// Reset password WB dari sisi admin. Tanpa Admin SDK, satu-satunya cara dari client:
-// login sebagai WB itu di app sekunder memakai password lama (dari wbSecrets), lalu updatePassword.
+// Reset password WB dari sisi admin: password baru dibuat server, diganti di Auth,
+// lalu disimpan terenkripsi. Tidak perlu password lama.
 export const resetWBPassword = async (wb, actor) => {
   if (!wb.nomorInduk) {
     throw new Error(
       "WB ini dibuat sebelum fitur Nomor Induk. Gunakan 'Kirim Email Reset Password'.",
     );
   }
-  const secretSnap = await getDoc(doc(db, "wbSecrets", wb.id));
-  const oldPwd = secretSnap.exists() ? secretSnap.data().pwd : null;
-  if (!oldPwd) {
-    throw new Error(
-      "Password lama WB tidak tersimpan sehingga reset otomatis gagal. Hapus lalu tambah ulang WB.",
-    );
-  }
-
-  const newPwd = generateWbPassword();
-  const secondaryAuth = getSecondaryAuth();
-  try {
-    const cred = await signInWithEmailAndPassword(
-      secondaryAuth,
-      buildWbLoginEmail(wb.nomorInduk),
-      oldPwd,
-    );
-    await updatePassword(cred.user, newPwd);
-  } catch (err) {
-    if (
-      err.code === "auth/wrong-password" ||
-      err.code === "auth/invalid-credential"
-    ) {
-      throw new Error(
-        "Password tersimpan tidak cocok dengan akun login WB. Reset otomatis gagal.",
-        { cause: err },
-      );
-    }
-    throw err;
-  } finally {
-    await signOut(secondaryAuth).catch(() => {});
-  }
-
-  await updateDoc(doc(db, "wbSecrets", wb.id), {
-    pwd: newPwd,
-    updatedAt: serverTimestamp(),
-  });
-  await createAuditLog(actor, "UPDATE", "MANAJEMEN_WB", wb.id, {
-    event: "RESET_PASSWORD",
-  });
-  return newPwd;
+  void actor;
+  const res = await invokeEdge("wb-secret", { action: "reset", userId: wb.id });
+  return res.password;
 };
 
 // Migrasi data lama: sebelum status WB jadi 3-state, field ini boolean (true/false).
@@ -363,47 +198,38 @@ export const normalizeWBStatus = (status) => {
   return status === false ? "NONAKTIF" : "AKTIF";
 };
 
+// Kolom yang boleh diedit admin lewat form WB. nomorInduk sengaja tidak ada:
+// dia kredensial login (email sintetis) dan tidak boleh berubah diam-diam.
+const WB_ADMIN_EDITABLE = [
+  "nama",
+  "paket",
+  "tahunAngkatan",
+  "nik",
+  "nisn",
+  "status",
+  "tahunLulus",
+  "terakhirAktif",
+  ...WB_OPTIONAL_FIELDS,
+];
+
 // Edit data diri WB — status keanggotaan diubah lewat setWBLifecycleStatus, bukan di sini.
-// Tetap sertakan status ternormalisasi supaya dokumen lama (boolean) otomatis rapi begitu diedit.
-// `prevWb` = dokumen WB sebelum diedit (butuh .status & .nik untuk pelihara indeks wbNik).
+// `prevWb` = dokumen WB sebelum diedit (butuh .status). NIK ganda ditolak constraint UNIQUE.
 export const updateWB = async (wbId, dataWB, actor, prevWb = {}) => {
-  const prevNik = String(prevWb.nik || "").trim();
   const hasNikField = Object.prototype.hasOwnProperty.call(dataWB, "nik");
-  const newNik = hasNikField ? String(dataWB.nik || "").trim() : prevNik;
+  const newNik = hasNikField ? String(dataWB.nik || "").trim() : undefined;
 
   if (hasNikField && newNik && !isValidNIK(newNik)) {
     throw new Error("NIK harus 16 digit angka.");
   }
 
-  // Pelihara indeks unik wbNik/{nik} bila NIK ditambahkan / diganti.
-  if (newNik !== prevNik) {
-    if (newNik) {
-      try {
-        await setDoc(doc(db, "wbNik", newNik), {
-          uid: wbId,
-          nik: newNik,
-          createdAt: serverTimestamp(),
-        });
-      } catch (err) {
-        throw new Error("NIK sudah terdaftar atas nama Warga Belajar lain.", {
-          cause: err,
-        });
-      }
-    }
-    if (prevNik) {
-      await deleteDoc(doc(db, "wbNik", prevNik)).catch(() => {});
-    }
-  }
+  const payload = pick(dataWB, WB_ADMIN_EDITABLE);
+  payload.status = normalizeWBStatus(prevWb.status);
+  if (hasNikField) payload.nik = newNik || null;
 
-  const payload = { ...dataWB, status: normalizeWBStatus(prevWb.status) };
-  if (hasNikField) {
-    if (newNik) payload.nik = newNik;
-    else delete payload.nik;
-  }
-  // Rapikan field data diri opsional: kosong -> hapus dari dokumen. NISN -> marker.
+  // Rapikan field data diri opsional: kosong -> null. Email kontak dikecilkan.
   for (const key of WB_OPTIONAL_FIELDS) {
     if (key in payload && !String(payload[key] ?? "").trim()) {
-      payload[key] = deleteField();
+      payload[key] = null;
     } else if (key === "emailKontak" && typeof payload[key] === "string") {
       payload[key] = payload[key].trim().toLowerCase();
     }
@@ -412,7 +238,14 @@ export const updateWB = async (wbId, dataWB, actor, prevWb = {}) => {
     payload.nisn = String(payload.nisn ?? "").trim() || "NISN belum ada";
   }
 
-  await updateUserRecord(wbId, payload, actor, "MANAJEMEN_WB");
+  try {
+    await updateUserRecord(wbId, payload, actor, "MANAJEMEN_WB");
+  } catch (err) {
+    if (err?.code === "23505") {
+      throw new Error("NIK sudah terdaftar atas nama Warga Belajar lain.", { cause: err });
+    }
+    throw err;
+  }
 };
 
 // Ubah status keanggotaan WB: AKTIF, NONAKTIF (catat tahun terakhir aktif), atau LULUS (catat tahun lulus).
@@ -420,11 +253,10 @@ export const setWBLifecycleStatus = async (
   { id, status, tahunLulus, terakhirAktif },
   actor,
 ) => {
-  await updateDoc(doc(db, "users", id), {
+  await updateRow("users", id, {
     status,
-    tahunLulus: status === "LULUS" ? tahunLulus : deleteField(),
-    terakhirAktif: status === "NONAKTIF" ? terakhirAktif : deleteField(),
-    updatedAt: serverTimestamp(),
+    tahunLulus: status === "LULUS" ? tahunLulus : null,
+    terakhirAktif: status === "NONAKTIF" ? terakhirAktif : null,
   });
   await createAuditLog(actor, "UPDATE_STATUS", "MANAJEMEN_WB", id, {
     status,
@@ -433,26 +265,21 @@ export const setWBLifecycleStatus = async (
   });
 };
 
+// Hapus akun WB: profil dan akun login (Edge Function). Password, foto, dan
+// token notifikasi ikut terhapus lewat ON DELETE CASCADE.
 export const deleteWB = async (wb, actor) => {
-  await deleteDoc(doc(db, "wbSecrets", wb.id)).catch(() => {});
-  if (wb.nik) {
-    await deleteDoc(doc(db, "wbNik", String(wb.nik).trim())).catch(() => {});
-  }
-  await deleteDoc(doc(db, "wbPhotos", wb.id)).catch(() => {});
-  await deleteUserRecord(wb, actor, "MANAJEMEN_WB");
+  void actor;
+  await invokeEdge("admin-users", { action: "deleteAccount", userId: wb.id });
 };
 
-// --- Foto WB (koleksi terpisah wbPhotos/{uid}, base64) ---
+// --- Foto WB (tabel wb_photos, base64) ---
 export const setWBPhoto = async (wbId, base64, actor) => {
-  await setDoc(doc(db, "wbPhotos", wbId), {
-    base64,
-    updatedAt: serverTimestamp(),
-  });
+  await upsertRow("wb_photos", { id: wbId, base64 });
   await createAuditLog(actor, "UPDATE", "MANAJEMEN_WB", wbId, { event: "FOTO" });
 };
 
 export const deleteWBPhoto = async (wbId, actor) => {
-  await deleteDoc(doc(db, "wbPhotos", wbId));
+  await deleteRow("wb_photos", wbId);
   await createAuditLog(actor, "UPDATE", "MANAJEMEN_WB", wbId, {
     event: "FOTO_HAPUS",
   });
@@ -471,97 +298,31 @@ export const createPengajar = async (dataPengajar, actor) => {
     );
   }
   const kontak = String(emailKontak || "").trim().toLowerCase();
-  const password = generateWbPassword();
-
-  let uid;
-  try {
-    uid = await createAuthAccount({
-      nama,
-      email: buildPengajarLoginEmail(username),
-      kd_role: 33,
-      role: "pengajar",
-      extra: { username, ...(kontak ? { emailKontak: kontak } : {}) },
-      password,
-      sendResetEmail: false,
-    });
-  } catch (err) {
-    if (err.code === "auth/email-already-in-use") {
-      throw new Error("Username sudah dipakai pengajar lain.", { cause: err });
-    }
-    throw err;
-  }
-
-  // Simpan password supaya admin bisa membacakannya lagi & mereset (pola sama dengan wbSecrets).
-  // Rules: pengajarSecrets hanya bisa diakses staff.
-  await setDoc(doc(db, "pengajarSecrets", uid), {
-    pwd: password,
-    username,
-    updatedAt: serverTimestamp(),
-  });
-
-  await createAuditLog(actor, "CREATE", "MANAJEMEN_PENGAJAR", uid, {
+  void actor;
+  const res = await invokeEdge("admin-users", {
+    action: "createStaff",
+    role: "pengajar",
     nama,
+    email: buildPengajarLoginEmail(username),
     username,
+    emailKontak: kontak,
   });
-  return { uid, username, password };
+  return { uid: res.uid, username: res.username, password: res.password };
 };
 
 // Baca password pengajar tersimpan untuk admin. Null bila belum tersimpan (akun lama).
-export const getPengajarPassword = async (pengajar) => {
-  const snap = await getDoc(doc(db, "pengajarSecrets", pengajar.id));
-  return snap.exists() ? snap.data().pwd || null : null;
-};
+export const getPengajarPassword = (pengajar) => revealSecret(pengajar.id);
 
-// Reset password pengajar dari sisi admin. Tanpa Admin SDK, caranya sama dengan resetWBPassword:
-// login sebagai pengajar di app sekunder memakai password lama (dari pengajarSecrets), lalu updatePassword.
+// Reset password pengajar dari sisi admin (Edge Function wb-secret, sama dengan WB).
 export const resetPengajarPassword = async (pengajar, actor) => {
   if (!pengajar.username) {
     throw new Error(
       "Pengajar ini memakai email login. Gunakan 'Kirim Email Reset Password'.",
     );
   }
-  const username = normalizeUsernamePengajar(pengajar.username);
-  const secretSnap = await getDoc(doc(db, "pengajarSecrets", pengajar.id));
-  const oldPwd = secretSnap.exists() ? secretSnap.data().pwd : null;
-  if (!oldPwd) {
-    throw new Error(
-      "Password lama pengajar tidak tersimpan sehingga reset otomatis gagal. Hapus lalu tambah ulang pengajar.",
-    );
-  }
-
-  const newPwd = generateWbPassword();
-  const secondaryAuth = getSecondaryAuth();
-  try {
-    const cred = await signInWithEmailAndPassword(
-      secondaryAuth,
-      buildPengajarLoginEmail(username),
-      oldPwd,
-    );
-    await updatePassword(cred.user, newPwd);
-  } catch (err) {
-    if (
-      err.code === "auth/wrong-password" ||
-      err.code === "auth/invalid-credential"
-    ) {
-      throw new Error(
-        "Password tersimpan tidak cocok dengan akun login pengajar. Reset otomatis gagal.",
-        { cause: err },
-      );
-    }
-    throw err;
-  } finally {
-    await signOut(secondaryAuth).catch(() => {});
-  }
-
-  await updateDoc(doc(db, "pengajarSecrets", pengajar.id), {
-    pwd: newPwd,
-    username,
-    updatedAt: serverTimestamp(),
-  });
-  await createAuditLog(actor, "UPDATE", "MANAJEMEN_PENGAJAR", pengajar.id, {
-    event: "RESET_PASSWORD",
-  });
-  return newPwd;
+  void actor;
+  const res = await invokeEdge("wb-secret", { action: "reset", userId: pengajar.id });
+  return res.password;
 };
 
 // Ekspor kredensial pengajar (CSV), setara dengan ekspor kredensial WB.
@@ -585,13 +346,24 @@ export const buildPengajarCredentialsCsv = async (pengajarList) => {
   return lines.join("\r\n");
 };
 
+// Kolom pengajar yang boleh diedit admin. Username dan email login tidak ikut,
+// karena keduanya menentukan kredensial login.
+const PENGAJAR_ADMIN_EDITABLE = ["nama", "emailKontak", "noHp", "mapelDiampu"];
+
 export const updatePengajar = (pengajarId, dataPengajar, actor) =>
-  updateUserRecord(pengajarId, dataPengajar, actor, "MANAJEMEN_PENGAJAR");
+  updateUserRecord(
+    pengajarId,
+    pick(dataPengajar, PENGAJAR_ADMIN_EDITABLE),
+    actor,
+    "MANAJEMEN_PENGAJAR",
+  );
+
 export const setPengajarStatus = (pengajar, actor) =>
   toggleUserStatus(pengajar, actor, "MANAJEMEN_PENGAJAR");
+
 export const deletePengajar = async (pengajar, actor) => {
-  await deleteDoc(doc(db, "pengajarSecrets", pengajar.id)).catch(() => {});
-  await deleteUserRecord(pengajar, actor, "MANAJEMEN_PENGAJAR");
+  void actor;
+  await invokeEdge("admin-users", { action: "deleteAccount", userId: pengajar.id });
 };
 
 // --- 3. MANAJEMEN MATA PELAJARAN ---
@@ -600,43 +372,39 @@ const PAKET_KODE_PREFIX = { "Paket A": "A", "Paket B": "B", "Paket C": "C" };
 
 const generateKodeMapel = async (paket) => {
   const prefix = PAKET_KODE_PREFIX[paket] || "X";
-  const snap = await getDocs(
-    query(collection(db, "subjects"), where("paket", "==", paket)),
-  );
+  const rows = await listRows("subjects", (q) => q.eq("paket", paket));
   let maxUrut = 0;
-  snap.forEach((d) => {
-    const match = String(d.data().kode || "").match(/^[A-Z](\d+)$/);
+  for (const row of rows) {
+    const match = String(row.kode || "").match(/^[A-Z](\d+)$/);
     if (match) maxUrut = Math.max(maxUrut, parseInt(match[1], 10));
-  });
+  }
   return `${prefix}${String(maxUrut + 1).padStart(2, "0")}`;
 };
 
 export const createMapel = async (dataMapel, actor) => {
   const kode = await generateKodeMapel(dataMapel.paket);
-  const docRef = await addDoc(collection(db, "subjects"), {
-    ...dataMapel,
+  const created = await insertRow("subjects", {
+    nama: dataMapel.nama,
+    paket: dataMapel.paket,
     kode,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
   });
-  await createAuditLog(actor, "CREATE", "MATA_PELAJARAN", docRef.id, {
+  await createAuditLog(actor, "CREATE", "MATA_PELAJARAN", created.id, {
     namaMapel: dataMapel.nama,
     kode,
   });
-  return docRef.id;
+  return created.id;
 };
 
 export const updateMapel = async (mapelId, dataMapel, actor) => {
-  const ref = doc(db, "subjects", mapelId);
-  const prev = (await getDoc(ref)).data() || {};
-  const payload = { ...dataMapel, updatedAt: serverTimestamp() };
+  const prev = (await getRow("subjects", mapelId)) || {};
+  const payload = { nama: dataMapel.nama, paket: dataMapel.paket };
   // Buatkan kode bila: mapel lama belum punya, atau paket dipindah ke paket lain
   // sehingga prefix kode tidak lagi cocok.
   const prefix = PAKET_KODE_PREFIX[dataMapel.paket] || "X";
   if (!prev.kode || !String(prev.kode).startsWith(prefix)) {
     payload.kode = await generateKodeMapel(dataMapel.paket);
   }
-  await updateDoc(ref, payload);
+  await updateRow("subjects", mapelId, payload);
   await createAuditLog(actor, "UPDATE", "MATA_PELAJARAN", mapelId, {
     namaMapel: dataMapel.nama,
     kode: payload.kode || prev.kode || "",
@@ -644,61 +412,54 @@ export const updateMapel = async (mapelId, dataMapel, actor) => {
 };
 
 export const deleteMapel = async (mapelId, actor) => {
-  await deleteDoc(doc(db, "subjects", mapelId));
+  await deleteRow("subjects", mapelId);
   await createAuditLog(actor, "DELETE", "MATA_PELAJARAN", mapelId);
 };
 
 // --- 4. MANAJEMEN BERITA / KONTEN ---
 
-// Bagian media dokumen berita sesuai tipe: video / gambar-upload / gambar-url.
-const beritaMediaPayload = ({
-  tipeMedia,
-  mediaType,
-  mediaUrl,
-  mediaBase64,
-}) => {
-  if (tipeMedia === "video") return { mediaUrl };
-  if (mediaType === "upload") return { mediaType, mediaBase64 };
-  return { mediaType, mediaUrl };
+// Kolom media berita sesuai tipe: video / gambar-upload / gambar-url. Kolom yang tidak
+// dipakai null (sesuai constraint news_media_shape).
+const beritaMediaPayload = ({ tipeMedia, mediaType, mediaUrl, mediaBase64 }) => {
+  if (tipeMedia === "video") {
+    return { mediaType: null, mediaUrl, mediaBase64: null };
+  }
+  if (mediaType === "upload") {
+    return { mediaType, mediaUrl: null, mediaBase64 };
+  }
+  return { mediaType: "url", mediaUrl, mediaBase64: null };
 };
 
 export const createBerita = async (dataBerita, actor) => {
   const { title, deskripsi, tipeMedia } = dataBerita;
-  const docRef = await addDoc(collection(db, "news"), {
+  const created = await insertRow("news", {
     title,
     deskripsi,
     tipeMedia,
     ...beritaMediaPayload(dataBerita),
     author: actor?.nama || actor?.displayName || "Admin",
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
   });
-  await createAuditLog(actor, "CREATE", "BERITA", docRef.id, { title });
+  await createAuditLog(actor, "CREATE", "BERITA", created.id, { title });
   // Berita baru -> notifikasi ke WB & Pengajar. Gagalnya tidak membatalkan pembuatan berita.
-  notifyBeritaBaru(docRef.id, title, actor).catch((err) =>
+  notifyBeritaBaru(created.id, title, actor).catch((err) =>
     console.warn("Notifikasi berita gagal dikirim:", err),
   );
-  return docRef.id;
+  return created.id;
 };
 
 export const updateBerita = async (beritaId, dataBerita, actor) => {
   const { title, deskripsi, tipeMedia } = dataBerita;
-  const media = beritaMediaPayload(dataBerita);
-  await updateDoc(doc(db, "news", beritaId), {
+  await updateRow("news", beritaId, {
     title,
     deskripsi,
     tipeMedia,
-    updatedAt: serverTimestamp(),
-    // Field media yang tidak lagi dipakai dihapus supaya lolos validasi rules.
-    mediaUrl: "mediaUrl" in media ? media.mediaUrl : deleteField(),
-    mediaType: "mediaType" in media ? media.mediaType : deleteField(),
-    mediaBase64: "mediaBase64" in media ? media.mediaBase64 : deleteField(),
+    ...beritaMediaPayload(dataBerita),
   });
   await createAuditLog(actor, "UPDATE", "BERITA", beritaId, { title });
 };
 
 export const deleteBerita = async (beritaId, actor) => {
-  await deleteDoc(doc(db, "news", beritaId));
+  await deleteRow("news", beritaId);
   await createAuditLog(actor, "DELETE", "BERITA", beritaId);
 };
 
@@ -706,11 +467,11 @@ export const deleteBerita = async (beritaId, actor) => {
 
 // Admin meng-ACC bukti pembayaran → countdown berhenti, calon lanjut lengkapi profil.
 export const verifyRegistrationPayment = async (regId, actor) => {
-  await updateDoc(doc(db, "registrations", regId), {
+  if (!actor?.uid) throw new Error("Sesi admin tidak valid.");
+  await updateRow("registrations", regId, {
     status: "LUNAS",
-    paymentVerifiedBy: actor?.uid || "system",
-    paymentVerifiedAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    paymentVerifiedBy: actor.uid,
+    paymentVerifiedAt: nowIso(),
   });
   await createAuditLog(actor, "UPDATE_STATUS", "PENDAFTARAN", regId, {
     status: "LUNAS",
@@ -719,11 +480,10 @@ export const verifyRegistrationPayment = async (regId, actor) => {
 
 // Admin menolak bukti bayar → status balik ke MENUNGGU_PEMBAYARAN, countdown lanjut.
 export const rejectRegistrationPayment = async (regId, reason, actor) => {
-  await updateDoc(doc(db, "registrations", regId), {
+  await updateRow("registrations", regId, {
     status: "MENUNGGU_PEMBAYARAN",
-    paymentProof: deleteField(),
+    paymentProof: null,
     rejectionReason: (reason || "Bukti pembayaran tidak valid.").slice(0, 300),
-    updatedAt: serverTimestamp(),
   });
   await createAuditLog(actor, "UPDATE_STATUS", "PENDAFTARAN", regId, {
     status: "TOLAK_BAYAR",
@@ -732,39 +492,45 @@ export const rejectRegistrationPayment = async (regId, reason, actor) => {
 
 // Admin menolak pendaftaran sepenuhnya.
 export const rejectRegistration = async (regId, reason, actor) => {
-  await updateDoc(doc(db, "registrations", regId), {
+  await updateRow("registrations", regId, {
     status: "DITOLAK",
     rejectionReason: (reason || "Pendaftaran ditolak.").slice(0, 300),
-    updatedAt: serverTimestamp(),
   });
   await createAuditLog(actor, "UPDATE_STATUS", "PENDAFTARAN", regId, {
     status: "DITOLAK",
   });
 };
 
-// Aktivasi: users/{uid} calon_wb → wb (uid & login tetap sama), registrations ditutup.
+// Aktivasi: users calon_wb -> wb (id dan login tetap sama), registrations ditutup.
 export const activateCalonWB = async (registration, actor) => {
+  if (!actor?.uid) throw new Error("Sesi admin tidak valid.");
   const uid = registration.id;
 
-  await updateDoc(doc(db, "users", uid), {
-    nama: registration.namaLengkap,
-    email: registration.email,
-    role: "wb",
-    kd_role: 22,
-    status: "AKTIF",
-    paket: registration.program,
-    tahunAngkatan: CURRENT_TAHUN_AJARAN,
-    nik: registration.nik || "",
-    noHp: registration.noHp || "",
-    registrationId: deleteField(),
-    updatedAt: serverTimestamp(),
-  });
+  try {
+    await updateRow("users", uid, {
+      nama: registration.namaLengkap,
+      email: registration.email,
+      role: "wb",
+      kd_role: 22,
+      status: "AKTIF",
+      statusAktif: null,
+      paket: registration.program,
+      tahunAngkatan: CURRENT_TAHUN_AJARAN,
+      nik: registration.nik || null,
+      noHp: registration.noHp || null,
+      registrationId: null,
+    });
+  } catch (err) {
+    if (err?.code === "23505") {
+      throw new Error("NIK sudah terdaftar atas nama Warga Belajar lain.", { cause: err });
+    }
+    throw err;
+  }
 
-  await updateDoc(doc(db, "registrations", uid), {
+  await updateRow("registrations", uid, {
     status: "DIAKTIFKAN",
-    activatedBy: actor?.uid || "system",
-    activatedAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    activatedBy: actor.uid,
+    activatedAt: nowIso(),
   });
 
   await createAuditLog(actor, "ACTIVATE", "MANAJEMEN_WB", uid, {
@@ -781,41 +547,28 @@ export const activateCalonWB = async (registration, actor) => {
   });
 };
 
-// Admin/Superadmin kirim tautan reset password untuk WB / Pengajar.
+// Admin/Superadmin kirim tautan reset password untuk WB / Pengajar. Dikirim server
+// (Edge Function admin-users), yang juga mencatat audit.
 export const resetUserPassword = async (user, actor, moduleName) => {
-  const email = (user.email || "").trim().toLowerCase();
-  await sendPasswordResetEmail(auth, email);
-  await createAuditLog(actor, "UPDATE", moduleName, user.id, {
-    event: "RESET_PASSWORD",
-  });
-  await queueEmail({
-    to: email,
-    subject: "Reset password akun PKBM KARTINI",
-    html:
-      "<p>Admin membuat permintaan reset password untuk akun Anda. Cek email dari Firebase " +
-      "untuk tautan pembuatan password baru.</p>",
-  });
+  void actor;
+  void moduleName;
+  await invokeEdge("admin-users", { action: "sendResetEmail", userId: user.id });
 };
 
 // --- 6. MANAJEMEN JADWAL ---
+const JADWAL_FIELDS = ["namaMapel", "hari", "jamMulai", "jamSelesai", "pengajar", "paket"];
+
 export const createJadwal = async (dataJadwal, actor) => {
-  const docRef = await addDoc(collection(db, "schedules"), {
-    ...dataJadwal,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  await createAuditLog(actor, "CREATE", "JADWAL", docRef.id, {
+  const created = await insertRow("schedules", pick(dataJadwal, JADWAL_FIELDS));
+  await createAuditLog(actor, "CREATE", "JADWAL", created.id, {
     hari: dataJadwal.hari,
     mapel: dataJadwal.namaMapel,
   });
-  return docRef.id;
+  return created.id;
 };
 
 export const updateJadwal = async (jadwalId, dataJadwal, actor) => {
-  await updateDoc(doc(db, "schedules", jadwalId), {
-    ...dataJadwal,
-    updatedAt: serverTimestamp(),
-  });
+  await updateRow("schedules", jadwalId, pick(dataJadwal, JADWAL_FIELDS));
   await createAuditLog(actor, "UPDATE", "JADWAL", jadwalId, {
     hari: dataJadwal.hari,
     mapel: dataJadwal.namaMapel,
@@ -823,43 +576,56 @@ export const updateJadwal = async (jadwalId, dataJadwal, actor) => {
 };
 
 export const deleteJadwal = async (jadwalId, actor) => {
-  await deleteDoc(doc(db, "schedules", jadwalId));
+  await deleteRow("schedules", jadwalId);
   await createAuditLog(actor, "DELETE", "JADWAL", jadwalId);
 };
 
 // --- 7. REKAP KEHADIRAN ---
+const PRESENSI_ADMIN_FIELDS = ["wbId", "nama", "status", "tanggal", "sessionId", "namaMapel"];
+
 export const recordPresensi = async (dataPresensi, actor) => {
-  const docRef = await addDoc(collection(db, "presensi"), {
-    ...dataPresensi,
-    recordedBy: actor?.uid || "system",
-    createdAt: serverTimestamp(),
+  if (!actor?.uid) throw new Error("Sesi admin tidak valid.");
+  const created = await insertRow("presensi", {
+    ...pick(dataPresensi, PRESENSI_ADMIN_FIELDS),
+    recordedBy: actor.uid,
   });
-  await createAuditLog(actor, "CREATE", "PRESENSI", docRef.id, {
+  await createAuditLog(actor, "CREATE", "PRESENSI", created.id, {
     nama: dataPresensi.nama,
     status: dataPresensi.status,
   });
-  return docRef.id;
+  return created.id;
 };
 
 export const deletePresensi = async (presensiId, actor, meta = {}) => {
-  await deleteDoc(doc(db, "presensi", presensiId));
+  await deleteRow("presensi", presensiId);
   await createAuditLog(actor, "DELETE", "PRESENSI", presensiId, meta);
 };
 
 export const deleteSesiKelas = async (sessionId, actor, meta = {}) => {
-  await deleteDoc(doc(db, "classSessions", sessionId));
+  try {
+    await deleteRow("class_sessions", sessionId);
+  } catch (err) {
+    if (err?.code === "23503") {
+      throw new Error("Sesi ini masih punya data kehadiran. Hapus data kehadirannya dulu.", {
+        cause: err,
+      });
+    }
+    throw err;
+  }
   await createAuditLog(actor, "DELETE", "CLASS_SESSION", sessionId, meta);
 };
 
 // --- 8. INFORMASI TAGIHAN ---
 export const createTagihan = async (dataTagihan, actor) => {
-  const docRef = await addDoc(collection(db, "invoices"), {
-    ...dataTagihan,
+  const created = await insertRow("invoices", {
+    wbId: dataTagihan.wbId,
+    nama: dataTagihan.nama,
+    keterangan: dataTagihan.keterangan,
+    jumlah: dataTagihan.jumlah,
+    jatuhTempo: dataTagihan.jatuhTempo,
     status: dataTagihan.status || "BELUM_LUNAS",
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
   });
-  await createAuditLog(actor, "CREATE", "TAGIHAN", docRef.id, {
+  await createAuditLog(actor, "CREATE", "TAGIHAN", created.id, {
     nama: dataTagihan.nama,
     jumlah: dataTagihan.jumlah,
   });
@@ -867,16 +633,13 @@ export const createTagihan = async (dataTagihan, actor) => {
   notifyTagihan({ wbId: dataTagihan.wbId }, actor).catch((err) =>
     console.warn("Notifikasi tagihan gagal dikirim:", err),
   );
-  return docRef.id;
+  return created.id;
 };
 
 // `invoice` (opsional) = dokumen tagihan yang sedang diubah — dipakai untuk mengirim
 // notifikasi ke WB pemiliknya saat status berubah (mis. ditandai LUNAS).
 export const updateTagihanStatus = async (tagihanId, status, actor, invoice) => {
-  await updateDoc(doc(db, "invoices", tagihanId), {
-    status,
-    updatedAt: serverTimestamp(),
-  });
+  await updateRow("invoices", tagihanId, { status });
   await createAuditLog(actor, "UPDATE_STATUS", "TAGIHAN", tagihanId, {
     status,
   });
@@ -889,13 +652,12 @@ export const updateTagihanStatus = async (tagihanId, status, actor, invoice) => 
 
 // Edit detail tagihan (WB, keterangan, nominal, jatuh tempo) tanpa mengubah status.
 export const updateTagihan = async (tagihanId, dataTagihan, actor) => {
-  await updateDoc(doc(db, "invoices", tagihanId), {
+  await updateRow("invoices", tagihanId, {
     wbId: dataTagihan.wbId,
     nama: dataTagihan.nama,
     keterangan: dataTagihan.keterangan,
     jumlah: dataTagihan.jumlah,
     jatuhTempo: dataTagihan.jatuhTempo,
-    updatedAt: serverTimestamp(),
   });
   await createAuditLog(actor, "UPDATE", "TAGIHAN", tagihanId, {
     nama: dataTagihan.nama,
@@ -905,7 +667,7 @@ export const updateTagihan = async (tagihanId, dataTagihan, actor) => {
 
 // Hapus tagihan permanen. Dipakai untuk koreksi salah input (mis. WB / nominal keliru).
 export const deleteTagihan = async (tagihanId, actor, invoice) => {
-  await deleteDoc(doc(db, "invoices", tagihanId));
+  await deleteRow("invoices", tagihanId);
   await createAuditLog(actor, "DELETE", "TAGIHAN", tagihanId, {
     nama: invoice?.nama,
     jumlah: invoice?.jumlah,
@@ -916,17 +678,15 @@ export const deleteTagihan = async (tagihanId, actor, invoice) => {
 // Tugas menempel pada satu mapel; input inti judul + link file Google Drive.
 // mapelNama & paket didenormalisasi dari subjects saat pemanggil menyusun payload.
 export const createTugas = async (dataTugas, actor) => {
-  const docRef = await addDoc(collection(db, "tugas"), {
+  const created = await insertRow("tugas", {
     mapelId: dataTugas.mapelId,
     mapelNama: dataTugas.mapelNama,
     paket: dataTugas.paket,
     judul: dataTugas.judul.trim(),
     linkFile: dataTugas.linkFile.trim(),
     author: actor?.nama || actor?.displayName || "Admin",
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
   });
-  await createAuditLog(actor, "CREATE", "TUGAS", docRef.id, {
+  await createAuditLog(actor, "CREATE", "TUGAS", created.id, {
     judul: dataTugas.judul,
     mapel: dataTugas.mapelNama,
   });
@@ -939,17 +699,16 @@ export const createTugas = async (dataTugas, actor) => {
     },
     actor,
   ).catch((err) => console.warn("Notifikasi tugas gagal dikirim:", err));
-  return docRef.id;
+  return created.id;
 };
 
 export const updateTugas = async (tugasId, dataTugas, actor) => {
-  await updateDoc(doc(db, "tugas", tugasId), {
+  await updateRow("tugas", tugasId, {
     mapelId: dataTugas.mapelId,
     mapelNama: dataTugas.mapelNama,
     paket: dataTugas.paket,
     judul: dataTugas.judul.trim(),
     linkFile: dataTugas.linkFile.trim(),
-    updatedAt: serverTimestamp(),
   });
   await createAuditLog(actor, "UPDATE", "TUGAS", tugasId, {
     judul: dataTugas.judul,
@@ -958,6 +717,6 @@ export const updateTugas = async (tugasId, dataTugas, actor) => {
 };
 
 export const deleteTugas = async (tugasId, actor) => {
-  await deleteDoc(doc(db, "tugas", tugasId));
+  await deleteRow("tugas", tugasId);
   await createAuditLog(actor, "DELETE", "TUGAS", tugasId);
 };

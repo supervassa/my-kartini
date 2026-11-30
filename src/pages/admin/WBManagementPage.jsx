@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPlus, faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
 import { useAuth } from "../../context/AuthContext";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { createWB, normalizeWBStatus } from "../../services/adminServices";
 import {
   DUMMY_TAHUN_ANGKATAN,
@@ -140,7 +139,7 @@ const WBManagementPage = () => {
   const handleDeleteDummy = async () => {
     if (
       !confirm(
-        `Hapus ${dummyList.length} WB uji (Nomor Induk 9999…)? Dokumen users + wbSecrets dihapus; akun Firebase Auth-nya perlu dibersihkan lewat skrip cleanup (--test-only).`,
+        `Hapus ${dummyList.length} WB uji (Nomor Induk 9999…)? Profil, password tersimpan, dan akun login-nya ikut dihapus.`,
       )
     )
       return;
@@ -156,12 +155,18 @@ const WBManagementPage = () => {
   };
 
   useEffect(() => {
-    const q = query(collection(db, "users"), where("kd_role", "==", 22));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setListWB(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setLoading(false);
+    return liveQuery({
+      tables: ["users"],
+      load: () => listRows("users", (q) => q.eq("kd_role", 22)),
+      onData: (rows) => {
+        setListWB(rows);
+        setLoading(false);
+      },
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
     });
-    return unsubscribe;
   }, []);
 
   const tahunOptionsFromData = useMemo(() => {
@@ -275,7 +280,7 @@ const WBManagementPage = () => {
       });
     } catch (err) {
       alert(
-        err.code === "auth/email-already-in-use"
+        err.code === "nomor-induk-taken"
           ? "Nomor Induk itu sudah dipakai Warga Belajar lain."
           : "Gagal menambah data WB: " + err.message,
       );

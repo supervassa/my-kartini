@@ -1,15 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  collection,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPlus, faImage, faTrash } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
 import { useAuth } from "../../context/AuthContext";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import DateField from "../../components/common/DateField";
 import SelectField from "../../components/common/SelectField";
 import { formatTanggal } from "../../utils/tanggal";
@@ -178,25 +171,34 @@ const PresensiPage = () => {
   }, []);
 
   useEffect(() => {
-    const stopWB = onSnapshot(
-      query(collection(db, "users"), where("kd_role", "==", 22)),
-      (snap) => {
-        setWbList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      },
-    );
-    const stopPresensi = onSnapshot(
-      query(collection(db, "presensi"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setPresensi(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    const stopWB = liveQuery({
+      tables: ["users"],
+      load: () => listRows("users", (q) => q.eq("kd_role", 22)),
+      onData: (rows) => setWbList(rows),
+      onError: (err) => console.error(err),
+    });
+    const stopPresensi = liveQuery({
+      tables: ["presensi"],
+      load: () =>
+        listRows("presensi", (q) => q.order("created_at", { ascending: false })),
+      onData: (rows) => {
+        setPresensi(rows);
         setLoading(false);
       },
-    );
-    const stopSesi = onSnapshot(
-      query(collection(db, "classSessions"), orderBy("startedAt", "desc")),
-      (snap) => {
-        setSesiKelas(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
       },
-    );
+    });
+    const stopSesi = liveQuery({
+      tables: ["class_sessions"],
+      load: () =>
+        listRows("class_sessions", (q) =>
+          q.order("started_at", { ascending: false }),
+        ),
+      onData: (rows) => setSesiKelas(rows),
+      onError: (err) => console.error(err),
+    });
     return () => {
       stopWB();
       stopPresensi();

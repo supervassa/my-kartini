@@ -3,11 +3,10 @@
 //                  TTL, alamat, agama, ortu, rombel/tingkat, sekolah asal, dst).
 //  - "template"  : file rapi hasil "Unduh Template" (kolom: Nama, NIK, Paket, Tahun Angkatan)
 //  - "mentah"    : sheet "PAKET ABC" dari data dinas lama (tanpa NIK — dianggap usang).
-// Memakai alur createWB: tiap WB dapat Nomor Induk + password ter-generate, dokumen
-// users/{uid} + wbNik/{nik} + wbSecrets/{uid}. NIK wajib untuk semua WB baru.
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../config/firebase.js";
-import { createWB, deleteWB } from "./adminServices.js";
+// Memakai alur createWB: tiap WB dapat Nomor Induk + password ter-generate (dibuat server),
+// satu baris users (NIK unik di kolom users.nik) dan password terenkripsi di wb_secrets.
+// NIK wajib untuk semua WB baru.
+import { createWB, deleteWB, getWBPassword } from "./adminServices.js";
 import {
   isValidNIK,
   nomorIndukPrefix,
@@ -553,7 +552,6 @@ export const runImport = async (selectedRows, actor, { onProgress } = {}) => {
     void no;
     void flags;
     void tanggalLahirRaw;
-    let attempt = 0;
     for (;;) {
       try {
         const res = await createWB(
@@ -586,10 +584,7 @@ export const runImport = async (selectedRows, actor, { onProgress } = {}) => {
           });
           break;
         }
-        if (
-          code === "auth/email-already-in-use" ||
-          /sudah dipakai/i.test(msg)
-        ) {
+        if (code === "nomor-induk-taken" || /sudah dipakai/i.test(msg)) {
           results.push({
             nama: row.nama,
             paket: row.paket,
@@ -599,11 +594,6 @@ export const runImport = async (selectedRows, actor, { onProgress } = {}) => {
             note: "Nomor Induk sudah ada",
           });
           break;
-        }
-        if (code === "auth/too-many-requests" && attempt === 0) {
-          attempt += 1;
-          await sleep(30000);
-          continue;
         }
         results.push({
           nama: row.nama,
@@ -616,7 +606,7 @@ export const runImport = async (selectedRows, actor, { onProgress } = {}) => {
         break;
       }
     }
-    await sleep(500); // beri jeda supaya tidak kena throttle Firebase Auth
+    await sleep(500); // beri jeda supaya tidak membebani pembuatan akun
   }
   onProgress?.(selectedRows.length, selectedRows.length, null);
   return results;
@@ -641,8 +631,7 @@ export const buildCredentialsCsv = async (wbList) => {
   for (const w of withNI) {
     let pwd = "";
     try {
-      const snap = await getDoc(doc(db, "wbSecrets", w.id));
-      if (snap.exists()) pwd = snap.data().pwd || "";
+      pwd = (await getWBPassword(w)) || "";
     } catch {
       /* password tidak tersimpan / tidak terbaca — biarkan kosong */
     }

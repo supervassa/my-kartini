@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { doc, onSnapshot } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
 import { useAuth } from "../../context/AuthContext";
+import { getRow, liveQuery } from "../../lib/db/index.js";
 import {
   updateWB,
   normalizeWBStatus,
@@ -106,6 +105,12 @@ const Card = ({ title, children }) => (
   </div>
 );
 
+// wb_photos tidak ikut realtime (base64 besar), jadi foto dibaca sekali per WB.
+const fetchPhoto = async (wbId) => {
+  const row = await getRow("wb_photos", wbId);
+  return row?.base64 || null;
+};
+
 const WBDetailPage = ({ wbId }) => {
   const navigate = useNavigate();
   const { currentUser } = useAuth();
@@ -132,15 +137,15 @@ const WBDetailPage = ({ wbId }) => {
   const [photoBusy, setPhotoBusy] = useState(false);
 
   useEffect(() => {
-    const unsub = onSnapshot(
-      doc(db, "users", wbId),
-      (snap) => {
-        if (!snap.exists() || Number(snap.data().kd_role) !== 22) {
+    return liveQuery({
+      tables: ["users"],
+      load: () => getRow("users", wbId),
+      onData: (data) => {
+        if (!data || Number(data.kd_role) !== 22) {
           setWb(null);
           setLoading(false);
           return;
         }
-        const data = { id: snap.id, ...snap.data() };
         setWb(data);
         if (!seeded.current) {
           seeded.current = true;
@@ -174,18 +179,25 @@ const WBDetailPage = ({ wbId }) => {
         }
         setLoading(false);
       },
-      () => setLoading(false),
-    );
-    return unsub;
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
+    });
   }, [wbId]);
 
   useEffect(() => {
-    const unsub = onSnapshot(
-      doc(db, "wbPhotos", wbId),
-      (snap) => setPhoto(snap.exists() ? snap.data().base64 || null : null),
-      () => setPhoto(null),
-    );
-    return unsub;
+    let active = true;
+    fetchPhoto(wbId)
+      .then((base64) => {
+        if (active) setPhoto(base64);
+      })
+      .catch(() => {
+        if (active) setPhoto(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [wbId]);
 
   const handlePhotoUpload = async (e) => {
@@ -196,6 +208,7 @@ const WBDetailPage = ({ wbId }) => {
     try {
       const read = await readFileField(file);
       await setWBPhoto(wb.id, read.base64, currentUser);
+      setPhoto(read.base64);
     } catch (err) {
       alert("Gagal mengunggah foto: " + err.message);
     } finally {
@@ -208,6 +221,7 @@ const WBDetailPage = ({ wbId }) => {
     setPhotoBusy(true);
     try {
       await deleteWBPhoto(wb.id, currentUser);
+      setPhoto(null);
     } catch (err) {
       alert("Gagal menghapus foto: " + err.message);
     } finally {
@@ -463,8 +477,8 @@ const WBDetailPage = ({ wbId }) => {
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 bg-transparent text-slate-900 dark:text-slate-100 rounded-lg text-sm outline-none focus:border-red-500"
               />
               <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
-                Ini hanya mengubah email kontak di sistem. Email login (Firebase
-                Auth) tetap yang lama sampai WB reset password sendiri.
+                Ini hanya mengubah email kontak di sistem. Email login (akun
+                Supabase Auth) tetap yang lama sampai WB reset password sendiri.
               </p>
             </div>
           )}

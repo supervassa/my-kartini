@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import { formatTanggal } from "../../utils/tanggal";
 
@@ -18,20 +17,23 @@ const TagihanWB = () => {
   const [filter, setFilter] = useState("SEMUA");
 
   useEffect(() => {
-    const q = query(
-      collection(db, "invoices"),
-      where("wbId", "==", currentUser.uid),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setTagihan(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      setLoading(false);
+    return liveQuery({
+      tables: ["invoices"],
+      load: () => listRows("invoices", (q) => q.eq("wb_id", currentUser.uid)),
+      onData: (rows) => {
+        setTagihan(rows);
+        setLoading(false);
+      },
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
     });
-    return unsubscribe;
   }, [currentUser.uid]);
 
   const belumLunas = tagihan.filter((t) => t.status !== "LUNAS");
   const totalTunggakan = belumLunas.reduce(
-    (sum, t) => sum + (t.jumlah || 0),
+    (sum, t) => sum + Number(t.jumlah || 0),
     0,
   );
 

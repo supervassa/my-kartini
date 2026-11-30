@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-import { sendPasswordResetEmail } from "firebase/auth";
-import { auth } from "../../config/firebase";
+import { supabase } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import { updateOwnContact } from "../../services/wbServices";
 
@@ -29,7 +28,9 @@ const ProfilPengajar = () => {
 
   const handleResetPassword = async () => {
     try {
-      await sendPasswordResetEmail(auth, currentUser.email);
+      await supabase.auth.resetPasswordForEmail(currentUser.email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
     } catch {
       // pesan generik dijaga sama walau gagal, jangan bocorin status akun
     } finally {

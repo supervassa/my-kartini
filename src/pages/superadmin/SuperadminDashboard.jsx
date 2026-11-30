@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  collection,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-} from "firebase/firestore";
 import { Link } from "react-router-dom";
-import { db } from "../../config/firebase.js";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 
 const displayTime = (value) =>
   value?.toDate
@@ -21,22 +14,28 @@ const SuperadminDashboard = () => {
   const [admins, setAdmins] = useState([]);
   const [logs, setLogs] = useState([]);
   useEffect(() => {
-    const stopAdmins = onSnapshot(
-      query(collection(db, "admins"), orderBy("lastLogin", "desc"), limit(5)),
-      (snapshot) =>
-        setAdmins(
-          snapshot.docs.map((item) => ({ id: item.id, ...item.data() })),
+    // Admin = baris users ber-role admin/superadmin. Login terakhir kosong di urutan paling bawah.
+    const stopAdmins = liveQuery({
+      tables: ["users"],
+      load: () =>
+        listRows("users", (q) =>
+          q
+            .in("role", ["admin", "superadmin"])
+            .order("last_login", { ascending: false, nullsFirst: false })
+            .limit(5),
         ),
-    );
-    const stopLogs = onSnapshot(
-      query(
-        collection(db, "auditLogs"),
-        orderBy("timestamp", "desc"),
-        limit(6),
-      ),
-      (snapshot) =>
-        setLogs(snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))),
-    );
+      onData: setAdmins,
+      onError: (err) => console.error(err),
+    });
+    const stopLogs = liveQuery({
+      tables: ["audit_logs"],
+      load: () =>
+        listRows("audit_logs", (q) =>
+          q.order("occurred_at", { ascending: false }).limit(6),
+        ),
+      onData: setLogs,
+      onError: (err) => console.error(err),
+    });
     return () => {
       stopAdmins();
       stopLogs();

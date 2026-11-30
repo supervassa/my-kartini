@@ -16,6 +16,7 @@ import NewsPage from "../pages/guest/NewsPage";
 import NewsDetail from "../pages/guest/NewsDetail";
 import RegistrationPage from "../pages/guest/RegistrationPage";
 import LoginPage from "../pages/auth/LoginPage";
+import ResetPasswordPage from "../pages/auth/ResetPasswordPage";
 
 // Pages - Superadmin Khusus
 import SuperadminDashboard from "../pages/superadmin/SuperadminDashboard";
@@ -64,6 +65,7 @@ const AppRoutes = () => {
         <Route path="/berita/:id" element={<NewsDetail />} />
         <Route path="/daftar" element={<RegistrationPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/pendaftaran/login" element={<CalonLoginPage />} />
       </Route>
 

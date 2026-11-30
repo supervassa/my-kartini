@@ -1,14 +1,7 @@
 import React, { useEffect, useState } from "react";
-import {
-  collection,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPlus, faPen, faTrash } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import DateField from "../../components/common/DateField";
 import SelectField from "../../components/common/SelectField";
@@ -78,19 +71,25 @@ const KeuanganPage = () => {
   };
 
   useEffect(() => {
-    const stopWB = onSnapshot(
-      query(collection(db, "users"), where("kd_role", "==", 22)),
-      (snap) => {
-        setWbList(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      },
-    );
-    const stopTagihan = onSnapshot(
-      query(collection(db, "invoices"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setTagihan(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    const stopWB = liveQuery({
+      tables: ["users"],
+      load: () => listRows("users", (q) => q.eq("kd_role", 22)),
+      onData: (rows) => setWbList(rows),
+      onError: (err) => console.error(err),
+    });
+    const stopTagihan = liveQuery({
+      tables: ["invoices"],
+      load: () =>
+        listRows("invoices", (q) => q.order("created_at", { ascending: false })),
+      onData: (rows) => {
+        setTagihan(rows);
         setLoading(false);
       },
-    );
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
+    });
     return () => {
       stopWB();
       stopTagihan();

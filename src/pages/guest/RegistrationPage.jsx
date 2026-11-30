@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import Navbar from "../../components/guest/Navbar";
 import Footer from "../../components/guest/Footer";
 import DateField from "../../components/common/DateField";
+import { messageFromEdgeError } from "../../lib/authErrors.js";
 import SelectField from "../../components/common/SelectField";
 import {
   REGISTRATION_DEADLINE_HOURS,
@@ -43,15 +44,9 @@ const RegistrationPage = () => {
       const { email } = await submitRegistration(formData);
       setDoneEmail(email);
     } catch (err) {
-      setError(
-        err.code === "auth/email-already-in-use"
-          ? "Email tersebut sudah terdaftar. Silakan login, atau gunakan email lain."
-          : err.code === "auth/invalid-email"
-            ? "Format email tidak valid."
-            : err.code === "auth/weak-password"
-              ? "Terjadi kendala pembuatan akun. Coba lagi beberapa saat."
-              : "Pendaftaran gagal: " + (err.message || "Silakan coba lagi."),
-      );
+      // Error Edge Function (ada err.code, mis. email-taken) sudah berbahasa Indonesia.
+      const msg = messageFromEdgeError(err);
+      setError(err.code ? msg : `Pendaftaran gagal: ${msg}`);
     } finally {
       setSubmitting(false);
     }

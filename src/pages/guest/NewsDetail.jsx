@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../../config/firebase";
+import { getRow } from "../../lib/db/index.js";
 import {
   getNewsImageSrc,
   formatNewsDate,
@@ -18,11 +17,18 @@ const NewsDetail = () => {
 
   useEffect(() => {
     let cancelled = false;
-    getDoc(doc(db, "news", id)).then((snap) => {
-      if (cancelled) return;
-      setNews(snap.exists() ? { id: snap.id, ...snap.data() } : null);
-      setLoadedId(id);
-    });
+    getRow("news", id)
+      .then((row) => {
+        if (cancelled) return;
+        setNews(row);
+        setLoadedId(id);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error(err);
+        setNews(null);
+        setLoadedId(id);
+      });
     return () => {
       cancelled = true;
     };

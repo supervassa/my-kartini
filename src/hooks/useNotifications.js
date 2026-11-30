@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
-import { db } from "../config/firebase";
+import { getRow, liveQuery, listRows } from "../lib/db/index.js";
 import {
   channelsForUser,
   markNotificationsSeen,
@@ -17,6 +16,7 @@ const HARI_INDEX = [
 ];
 const REMINDER_LEAD_MS = 2 * 60 * 60 * 1000; // pengingat kelas muncul 2 jam sebelum mulai
 const TICK_MS = 60_000;
+const BATAS_NOTIFIKASI = 60; // dipakai untuk query server dan untuk daftar yang ditampilkan
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 const sameName = (a, b) =>
@@ -36,8 +36,8 @@ const basePathForRole = (role) =>
   role === "wb" ? "/wb" : role === "pengajar" ? "/pengajar" : "/admin";
 
 // Sumber tunggal untuk daftar & badge notifikasi. Menggabungkan:
-//  - notifikasi tersimpan (koleksi `notifications`): WB/Pengajar difilter per kanal
-//    miliknya; Admin/Superadmin hanya broadcast (query by category).
+//  - notifikasi tersimpan (tabel `notifications`): WB/Pengajar difilter per kanal
+//    miliknya; Admin/Superadmin hanya broadcast (filter category).
 //  - pengingat jadwal turunan untuk WB/Pengajar (dihitung dari `schedules`, tidak
 //    disimpan) — muncul ~2 jam sebelum kelas hari ini sampai kelas selesai.
 export const useNotifications = (user) => {
@@ -54,69 +54,63 @@ export const useNotifications = (user) => {
   const [loading, setLoading] = useState(true);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
-  // notifications (tersimpan)
+  // notifications (tersimpan) + penanda "sudah dilihat", dimuat bersama
   useEffect(() => {
     if (!uid) return undefined;
-    // Staf: hanya broadcast (riwayat pengumuman). WB/Pengajar: notifikasi di kanalnya.
-    const ref = isStaff
-      ? query(
-          collection(db, "notifications"),
-          where("category", "==", "broadcast"),
-        )
-      : query(
-          collection(db, "notifications"),
-          where(
-            "audiences",
-            "array-contains-any",
-            channelsForUser({ uid, role, paket }),
-          ),
+
+    const muatNotifikasi = () => {
+      // Staf: hanya broadcast (riwayat pengumuman). WB/Pengajar: notifikasi di kanalnya.
+      if (isStaff) {
+        return listRows("notifications", (q) =>
+          q
+            .eq("category", "broadcast")
+            .order("created_at", { ascending: false })
+            .limit(BATAS_NOTIFIKASI),
         );
-    const unsub = onSnapshot(
-      ref,
-      (snap) => {
-        // `estimate`: serverTimestamp yang belum resolve dikira waktu lokal (bukan null),
-        // jadi notifikasi yang baru dibuat langsung punya `createdAt` yang masuk akal.
-        setPersisted(
-          snap.docs.map((d) => ({
-            id: d.id,
-            ...d.data({ serverTimestamps: "estimate" }),
-          })),
-        );
+      }
+      const channels = channelsForUser({ uid, role, paket });
+      // overlaps dengan array kosong tidak boleh dikirim.
+      if (channels.length === 0) return Promise.resolve([]);
+      return listRows("notifications", (q) =>
+        q
+          .overlaps("audiences", channels)
+          .order("created_at", { ascending: false })
+          .limit(BATAS_NOTIFIKASI),
+      );
+    };
+
+    return liveQuery({
+      tables: ["notifications", "notification_reads"],
+      load: async () => {
+        const [rows, read] = await Promise.all([
+          muatNotifikasi(),
+          // Gagal baca penanda = dianggap belum pernah dilihat (seperti sebelumnya).
+          getRow("notification_reads", uid).catch(() => null),
+        ]);
+        return { rows, lastSeenMs: toMillis(read?.lastSeenAt) };
+      },
+      onData: ({ rows, lastSeenMs: seen }) => {
+        // createdAt selalu ada (kolom NOT NULL dengan default now()).
+        setPersisted(rows);
+        setLastSeenMs(seen);
         setLoading(false);
       },
-      (err) => {
+      onError: (err) => {
         console.warn("Gagal memuat notifikasi:", err);
         setLoading(false);
       },
-    );
-    return unsub;
+    });
   }, [uid, role, paket, isStaff]);
-
-  // penanda "sudah dilihat"
-  useEffect(() => {
-    if (!uid) return undefined;
-    const unsub = onSnapshot(
-      doc(db, "notificationReads", uid),
-      (snap) =>
-        setLastSeenMs(
-          snap.exists()
-            ? toMillis(snap.data({ serverTimestamps: "estimate" }).lastSeenAt)
-            : 0,
-        ),
-      () => setLastSeenMs(0),
-    );
-    return unsub;
-  }, [uid]);
 
   // schedules untuk pengingat jadwal (hanya WB & Pengajar)
   useEffect(() => {
     if (!wantsJadwalReminder) return undefined;
-    const unsub = onSnapshot(
-      collection(db, "schedules"),
-      (snap) => setSchedules(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      (err) => console.warn("Gagal memuat jadwal untuk pengingat:", err),
-    );
-    return unsub;
+    return liveQuery({
+      tables: ["schedules"],
+      load: () => listRows("schedules"),
+      onData: (rows) => setSchedules(rows),
+      onError: (err) => console.warn("Gagal memuat jadwal untuk pengingat:", err),
+    });
   }, [wantsJadwalReminder]);
 
   // ticker: pengingat jadwal muncul/hilang tanpa reload
@@ -164,7 +158,7 @@ export const useNotifications = (user) => {
       link: n.link || null,
       createdBy: n.createdBy || "",
       createdByName: n.createdByName || "",
-      // createdAt selalu ada berkat serverTimestamps:"estimate"; nowTick hanya jaga-jaga.
+      // createdAt selalu ada; nowTick hanya jaga-jaga.
       ts: toMillis(n.createdAt) || nowTick,
     }));
     const merged = [
@@ -177,7 +171,7 @@ export const useNotifications = (user) => {
     ];
     merged.sort((a, b) => b.ts - a.ts);
     // Notifikasi buatan sendiri (broadcast yang saya kirim) tidak dihitung "belum dibaca".
-    return merged.slice(0, 60).map((it) => ({
+    return merged.slice(0, BATAS_NOTIFIKASI).map((it) => ({
       ...it,
       unread: it.ts > lastSeenMs && it.createdBy !== uid,
     }));

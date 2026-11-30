@@ -1,15 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  collection,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-} from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faVideo } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { getNewsThumbnail, formatNewsDate } from "../../utils/newsMedia";
 
 const NewsSection = () => {
@@ -17,18 +10,21 @@ const NewsSection = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const q = query(
-      collection(db, "news"),
-      orderBy("createdAt", "desc"),
-      limit(2),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setNewsList(
-        snapshot.docs.map((item) => ({ id: item.id, ...item.data() })),
-      );
-      setLoading(false);
+    return liveQuery({
+      tables: ["news"],
+      load: () =>
+        listRows("news", (q) =>
+          q.order("created_at", { ascending: false }).limit(2),
+        ),
+      onData: (rows) => {
+        setNewsList(rows);
+        setLoading(false);
+      },
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
     });
-    return unsubscribe;
   }, []);
 
   return (

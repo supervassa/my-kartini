@@ -1,15 +1,4 @@
-import { db } from "../config/firebase";
-import {
-  addDoc,
-  collection,
-  doc,
-  getDocs,
-  query,
-  runTransaction,
-  serverTimestamp,
-  updateDoc,
-  where,
-} from "firebase/firestore";
+import { insertRow, listRows, nowIso, updateRow } from "../lib/db/index.js";
 import { createAuditLog } from "./adminServices";
 
 export const classSessionId = (scheduleId, tanggal) =>
@@ -23,8 +12,8 @@ const diffMinutes = (jamMulai, jamSelesai) => {
 
 // Pengajar tap "Mulai Mengajar": buka jendela presensi WB untuk jadwal ini hari ini,
 // sekaligus foto+lokasi yang dikirim jadi bukti kehadiran pengajar sendiri.
-// ID dokumen deterministik ({scheduleId}_{tanggal}) + transaksi create-if-absent
-// mencegah sesi dobel kalau tombolnya kepencet dua kali / direfresh.
+// ID deterministik ({scheduleId}_{tanggal}). Sesi kedua untuk hari yang sama gagal
+// karena primary key (23505), jadi tidak ada sesi dobel walau tombolnya ditekan dua kali.
 export const startClassSession = async (
   schedule,
   tanggal,
@@ -32,15 +21,11 @@ export const startClassSession = async (
   { fotoBase64, lokasi },
 ) => {
   const id = classSessionId(schedule.id, tanggal);
-  const ref = doc(db, "classSessions", id);
   const durasiMenit = diffMinutes(schedule.jamMulai, schedule.jamSelesai);
 
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (snap.exists()) {
-      throw new Error("Sesi untuk kelas ini sudah dimulai sebelumnya.");
-    }
-    tx.set(ref, {
+  try {
+    await insertRow("class_sessions", {
+      id,
       scheduleId: schedule.id,
       namaMapel: schedule.namaMapel,
       paket: schedule.paket,
@@ -51,9 +36,14 @@ export const startClassSession = async (
       pengajarNama: currentUser.nama,
       lokasi,
       fotoBase64,
-      startedAt: serverTimestamp(),
+      startedAt: nowIso(),
     });
-  });
+  } catch (err) {
+    if (err?.code === "23505") {
+      throw new Error("Sesi untuk kelas ini sudah dimulai sebelumnya.", { cause: err });
+    }
+    throw err;
+  }
 
   await createAuditLog(currentUser, "CREATE", "SESI_KELAS", id, {
     namaMapel: schedule.namaMapel,
@@ -66,9 +56,7 @@ export const startClassSession = async (
 // durasinya habis sendiri — baik lewat Stop atau habis waktu, finalizeAbsentees yang
 // benar-benar mencatat kehadiran (lihat di bawah).
 export const stopClassSession = async (session, currentUser) => {
-  await updateDoc(doc(db, "classSessions", session.id), {
-    stoppedAt: serverTimestamp(),
-  });
+  await updateRow("class_sessions", session.id, { stoppedAt: nowIso() });
   await createAuditLog(currentUser, "UPDATE", "SESI_KELAS", session.id, {
     action: "stop",
     namaMapel: session.namaMapel,
@@ -77,25 +65,21 @@ export const stopClassSession = async (session, currentUser) => {
 
 // Dipanggil sekali setelah sesi berakhir (distop atau durasi habis): WB aktif di paket ini
 // yang belum presensi Hadir untuk sesi ini otomatis dicatat Alpa. finalizedAt jadi penanda
-// idempoten di rules — percobaan kedua (mis. dua tab dibuka bareng) otomatis gagal ditolak.
+// idempoten di guard class_sessions — percobaan kedua otomatis ditolak.
 export const finalizeAbsentees = async (
   session,
   wbAktifPaketIni,
   currentUser,
 ) => {
-  const presensiSnap = await getDocs(
-    query(collection(db, "presensi"), where("sessionId", "==", session.id)),
-  );
-  const sudahHadir = new Set(presensiSnap.docs.map((d) => d.data().wbId));
+  const presensi = await listRows("presensi", (q) => q.eq("session_id", session.id));
+  const sudahHadir = new Set(presensi.map((p) => p.wbId));
   const absen = wbAktifPaketIni.filter((wb) => !sudahHadir.has(wb.id));
 
-  await updateDoc(doc(db, "classSessions", session.id), {
-    finalizedAt: serverTimestamp(),
-  });
+  await updateRow("class_sessions", session.id, { finalizedAt: nowIso() });
 
   await Promise.all(
     absen.map((wb) =>
-      addDoc(collection(db, "presensi"), {
+      insertRow("presensi", {
         wbId: wb.id,
         nama: wb.nama,
         status: "Alpa",
@@ -103,7 +87,6 @@ export const finalizeAbsentees = async (
         sessionId: session.id,
         namaMapel: session.namaMapel,
         recordedBy: currentUser.uid,
-        createdAt: serverTimestamp(),
       }),
     ),
   );

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { db } from "../../config/firebase";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import { formatTanggal } from "../../utils/tanggal";
 
@@ -18,18 +17,19 @@ const RiwayatKehadiranWB = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const q = query(
-      collection(db, "presensi"),
-      where("wbId", "==", currentUser.uid),
-    );
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const items = snapshot.docs
-        .map((doc) => ({ id: doc.id, ...doc.data() }))
-        .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
-      setRiwayat(items);
-      setLoading(false);
+    return liveQuery({
+      tables: ["presensi"],
+      load: () => listRows("presensi", (q) => q.eq("wb_id", currentUser.uid)),
+      onData: (rows) => {
+        const items = rows.sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+        setRiwayat(items);
+        setLoading(false);
+      },
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
     });
-    return unsubscribe;
   }, [currentUser.uid]);
 
   const totalHadir = riwayat.filter((r) => r.status === "Hadir").length;

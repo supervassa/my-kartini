@@ -2,10 +2,17 @@ import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
-import { sendPasswordResetEmail } from "firebase/auth";
-import { auth } from "../../config/firebase";
+import { messageFromAuthError } from "../../lib/authErrors.js";
+import { supabase } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import LogoPKBM from "../../assets/logo.png"; // Pastikan path dan file logo benar
+
+// Kegagalan kredensial memakai kalimat khusus per mode (WB pakai Nomor Induk). Error lain
+// (jaringan, rate limit, akun belum aktif) memakai pesan dari authErrors.
+const loginErrorMessage = (err, credentialMsg) => {
+  const msg = messageFromAuthError(err);
+  return msg === "Email atau password salah." ? credentialMsg : msg;
+};
 
 const readInitialMode = () => {
   try {
@@ -88,8 +95,10 @@ const LoginPage = () => {
     try {
       await loginWithNomorInduk(nomorInduk.trim(), password);
       // Redirect otomatis diurus oleh useEffect di atas jika berhasil
-    } catch {
-      setErrorMsg("Nomor Induk atau Password salah. Coba lagi.");
+    } catch (err) {
+      setErrorMsg(
+        loginErrorMessage(err, "Nomor Induk atau Password salah. Coba lagi."),
+      );
       setIsLoading(false);
     }
   };
@@ -102,8 +111,13 @@ const LoginPage = () => {
     try {
       await loginWithIdentifier(identifier, password);
       // Redirect otomatis diurus oleh useEffect di atas jika berhasil
-    } catch {
-      setErrorMsg("Username/Email atau Password salah, atau akun tidak terdaftar.");
+    } catch (err) {
+      setErrorMsg(
+        loginErrorMessage(
+          err,
+          "Username/Email atau Password salah, atau akun tidak terdaftar.",
+        ),
+      );
       setIsLoading(false);
     }
   };
@@ -115,8 +129,8 @@ const LoginPage = () => {
     try {
       await loginWithGoogle();
       // Redirect otomatis diurus oleh useEffect di atas jika berhasil
-    } catch {
-      setErrorMsg("Login Google dibatalkan atau data akun Anda tidak valid.");
+    } catch (err) {
+      setErrorMsg(messageFromAuthError(err));
       setIsLoading(false);
     }
   };
@@ -132,7 +146,9 @@ const LoginPage = () => {
     setResetLoading(true);
     setResetStatus("");
     try {
-      await sendPasswordResetEmail(auth, resetEmail.trim().toLowerCase());
+      await supabase.auth.resetPasswordForEmail(resetEmail.trim().toLowerCase(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
       setResetStatus("success");
     } catch {
       // Pesan generik dijaga sama walau email tidak terdaftar, supaya tidak bocorin data akun.

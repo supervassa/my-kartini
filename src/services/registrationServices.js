@@ -1,28 +1,11 @@
-import {
-  createUserWithEmailAndPassword,
-  deleteUser,
-  sendPasswordResetEmail,
-  signOut,
-} from "firebase/auth";
-import {
-  deleteField,
-  doc,
-  serverTimestamp,
-  setDoc,
-  Timestamp,
-  updateDoc,
-} from "firebase/firestore";
-import { db } from "../config/firebase.js";
-import { getSecondaryAuth, getSecondaryDb } from "./adminManagement.js";
+import { nowIso, updateRow } from "../lib/db/index.js";
+import { invokeEdge } from "../lib/edge.js";
 
-// Batas waktu pembayaran pendaftaran sejak formulir dikirim.
+// Batas waktu pembayaran pendaftaran sejak formulir dikirim (dihitung di server).
 export const REGISTRATION_DEADLINE_HOURS = 48;
 
-// Batas panjang string base64 mengikuti rule Firestore untuk media (news.mediaBase64).
+// Batas panjang string base64 untuk media (sama dengan CHECK di tabel).
 const MAX_BASE64_LEN = 900000;
-
-// Password acak sekali pakai; calon WB membuat password asli lewat tautan email.
-const generateTempPassword = () => `Tmp-${crypto.randomUUID()}`;
 
 const fileToBase64 = (file) =>
   new Promise((resolve, reject) => {
@@ -78,78 +61,30 @@ export const isRegistrationExpired = (reg) => {
 };
 
 // --- 1. SUBMIT FORMULIR PENDAFTARAN (guest) ---
-// Akun dibuat lewat app sekunder supaya sesi Auth utama (guest) tidak berubah dan
-// tidak memicu race dengan onAuthStateChanged sebelum dokumen users/{uid} ditulis.
+// Edge Function register-calon membuat akun, profil, dan pendaftaran sekaligus,
+// lalu mengirim tautan set password. Error datang dengan err.code, mis. "email-taken".
 export const submitRegistration = async (form) => {
-  const email = form.email.trim().toLowerCase();
-  const secondaryAuth = getSecondaryAuth();
-  const secondaryDb = getSecondaryDb();
-
-  let createdUser = null;
-  try {
-    const credential = await createUserWithEmailAndPassword(
-      secondaryAuth,
-      email,
-      generateTempPassword(),
-    );
-    createdUser = credential.user;
-    const uid = createdUser.uid;
-    // Pastikan token auth sekunder sudah termaterialisasi sebelum menulis Firestore.
-    await createdUser.getIdToken();
-    const deadlineAt = Timestamp.fromMillis(
-      Date.now() + REGISTRATION_DEADLINE_HOURS * 3600 * 1000,
-    );
-    const namaLengkap = form.namaLengkap.trim();
-
-    await setDoc(doc(secondaryDb, "users", uid), {
-      nama: namaLengkap,
-      email,
-      role: "calon_wb",
-      kd_role: 21,
-      status: true,
-      registrationId: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    await setDoc(doc(secondaryDb, "registrations", uid), {
-      namaLengkap,
-      email,
-      noHp: form.noHp.trim(),
-      nik: form.nik.trim(),
-      nisn: (form.nisn || "").trim(),
-      tempatLahir: form.tempatLahir.trim(),
-      tanggalLahir: form.tanggalLahir,
-      jenisKelamin: form.jenisKelamin,
-      alamat: form.alamat.trim(),
-      status: "MENUNGGU_PEMBAYARAN",
-      deadlineAt,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    await sendPasswordResetEmail(secondaryAuth, email);
-    return { uid, email };
-  } catch (err) {
-    // Rollback: kalau penulisan Firestore / kirim email gagal setelah akun Auth dibuat,
-    // hapus akun itu supaya email tidak "nyangkut" dan pendaftar bisa mencoba lagi.
-    if (createdUser) {
-      await deleteUser(createdUser).catch(() => {});
-    }
-    throw err;
-  } finally {
-    await signOut(secondaryAuth).catch(() => {});
-  }
+  const res = await invokeEdge("register-calon", {
+    namaLengkap: form.namaLengkap.trim(),
+    email: form.email.trim().toLowerCase(),
+    noHp: form.noHp.trim(),
+    nik: form.nik.trim(),
+    nisn: (form.nisn || "").trim(),
+    tempatLahir: form.tempatLahir.trim(),
+    tanggalLahir: form.tanggalLahir,
+    jenisKelamin: form.jenisKelamin,
+    alamat: form.alamat.trim(),
+  });
+  return { uid: res.uid, email: res.email };
 };
 
 // --- 2. UNGGAH BUKTI PEMBAYARAN (calon WB) ---
 export const uploadPaymentProof = async (uid, file) => {
   const proof = await readFileField(file);
-  await updateDoc(doc(db, "registrations", uid), {
-    paymentProof: { ...proof, uploadedAt: Timestamp.now() },
-    rejectionReason: deleteField(),
+  await updateRow("registrations", uid, {
+    paymentProof: { ...proof, uploadedAt: nowIso() },
+    rejectionReason: null,
     status: "MENUNGGU_VERIFIKASI",
-    updatedAt: serverTimestamp(),
   });
 };
 
@@ -169,7 +104,7 @@ export const completeCalonProfile = async (uid, data) => {
   }
   const dokumen = { pasFoto, dokumenPendukung };
 
-  await updateDoc(doc(db, "registrations", uid), {
+  await updateRow("registrations", uid, {
     namaLengkap: data.namaLengkap.trim(),
     noHp: data.noHp.trim(),
     nik: data.nik.trim(),
@@ -182,19 +117,15 @@ export const completeCalonProfile = async (uid, data) => {
     noHpWali: data.noHpWali.trim(),
     program: data.program,
     dokumen,
-    profileCompletedAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    profileCompletedAt: nowIso(),
   });
 };
 
 // --- 4. TANDAI KEDALUWARSA (best-effort dari client saat countdown habis) ---
 export const markRegistrationExpired = async (uid) => {
   try {
-    await updateDoc(doc(db, "registrations", uid), {
-      status: "KEDALUWARSA",
-      updatedAt: serverTimestamp(),
-    });
+    await updateRow("registrations", uid, { status: "KEDALUWARSA" });
   } catch {
-    // Rule menegakkan syarat; kegagalan di sini tidak fatal untuk UI.
+    // Database menegakkan syarat; kegagalan di sini tidak fatal untuk UI.
   }
 };

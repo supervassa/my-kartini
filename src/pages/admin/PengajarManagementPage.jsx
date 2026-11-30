@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faPlus } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
 import { useAuth } from "../../context/AuthContext";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 import {
   createPengajar,
   updatePengajar,
@@ -43,14 +42,18 @@ const PengajarManagementPage = () => {
   const [exportBusy, setExportBusy] = useState(false);
 
   useEffect(() => {
-    const q = query(collection(db, "users"), where("kd_role", "==", 33));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setListPengajar(
-        snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
-      );
-      setLoading(false);
+    return liveQuery({
+      tables: ["users"],
+      load: () => listRows("users", (q) => q.eq("kd_role", 33)),
+      onData: (rows) => {
+        setListPengajar(rows);
+        setLoading(false);
+      },
+      onError: (err) => {
+        console.error(err);
+        setLoading(false);
+      },
     });
-    return unsubscribe;
   }, []);
 
   const takenUsernames = listPengajar.map((p) => p.username).filter(Boolean);

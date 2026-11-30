@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { doc, onSnapshot } from "firebase/firestore";
-import { db } from "../../config/firebase";
+import { getRow, liveQuery } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
-import { useWBPhoto } from "../../hooks/useWBPhoto";
+import { notifyWBPhotoChanged, useWBPhoto } from "../../hooks/useWBPhoto";
 import DateField from "../../components/common/DateField";
 import SelectField from "../../components/common/SelectField";
 import {
@@ -81,35 +80,38 @@ const ProfilWB = () => {
 
   useEffect(() => {
     if (!uid) return undefined;
-    const unsub = onSnapshot(doc(db, "users", uid), (snap) => {
-      if (!snap.exists()) return;
-      const data = { id: snap.id, ...snap.data() };
-      setWb(data);
-      if (!seeded.current) {
-        seeded.current = true;
-        setForm({
-          ...EMPTY_FORM,
-          nama: data.nama || "",
-          emailKontak: data.emailKontak || "",
-          paket: data.paket || "Paket C",
-          tahunAngkatan: data.tahunAngkatan || "",
-          nik: data.nik || "",
-          noHp: data.noHp || "",
-          nisn:
-            data.nisn && data.nisn !== "NISN belum ada" ? data.nisn : "",
-          jenisKelamin: data.jenisKelamin || "",
-          agama: data.agama || "",
-          tempatLahir: data.tempatLahir || "",
-          tanggalLahir: data.tanggalLahir || "",
-          alamat: data.alamat || "",
-          sekolahAsal: data.sekolahAsal || "",
-          namaAyah: data.namaAyah || "",
-          namaIbu: data.namaIbu || "",
-          tingkat: data.tingkat || "",
-        });
-      }
+    return liveQuery({
+      tables: ["users"],
+      load: () => getRow("users", uid),
+      onData: (data) => {
+        if (!data) return;
+        setWb(data);
+        if (!seeded.current) {
+          seeded.current = true;
+          setForm({
+            ...EMPTY_FORM,
+            nama: data.nama || "",
+            emailKontak: data.emailKontak || "",
+            paket: data.paket || "Paket C",
+            tahunAngkatan: data.tahunAngkatan || "",
+            nik: data.nik || "",
+            noHp: data.noHp || "",
+            nisn:
+              data.nisn && data.nisn !== "NISN belum ada" ? data.nisn : "",
+            jenisKelamin: data.jenisKelamin || "",
+            agama: data.agama || "",
+            tempatLahir: data.tempatLahir || "",
+            tanggalLahir: data.tanggalLahir || "",
+            alamat: data.alamat || "",
+            sekolahAsal: data.sekolahAsal || "",
+            namaAyah: data.namaAyah || "",
+            namaIbu: data.namaIbu || "",
+            tingkat: data.tingkat || "",
+          });
+        }
+      },
+      onError: (err) => console.error(err),
     });
-    return unsub;
   }, [uid]);
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
@@ -137,6 +139,7 @@ const ProfilWB = () => {
     try {
       const read = await readFileField(file);
       await setOwnWBPhoto(uid, read.base64, currentUser);
+      notifyWBPhotoChanged();
       setMessage("Foto berhasil diperbarui.");
     } catch (err) {
       setMessage("Gagal mengunggah foto: " + err.message);
@@ -150,6 +153,7 @@ const ProfilWB = () => {
     setPhotoBusy(true);
     try {
       await deleteOwnWBPhoto(uid, currentUser);
+      notifyWBPhotoChanged();
     } catch (err) {
       setMessage("Gagal menghapus foto: " + err.message);
     } finally {

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faGraduationCap,
@@ -7,8 +6,8 @@ import {
   faClipboardList,
   faNewspaper,
 } from "@fortawesome/free-solid-svg-icons";
-import { db } from "../../config/firebase";
 import { useAuth } from "../../context/AuthContext";
+import { liveQuery, listRows } from "../../lib/db/index.js";
 
 const displayTime = (value) =>
   value?.toDate
@@ -27,34 +26,41 @@ const DashboardOverviewPage = () => {
   const [logs, setLogs] = useState([]);
 
   useEffect(() => {
-    const stopWB = onSnapshot(
-      query(collection(db, "users"), where("kd_role", "==", 22)),
-      (snap) => setTotalWB(snap.size),
-    );
-    const stopPengajar = onSnapshot(
-      query(collection(db, "users"), where("kd_role", "==", 33)),
-      (snap) => setTotalPengajar(snap.size),
-    );
-    const stopPendaftar = onSnapshot(
-      query(collection(db, "registrations"), where("status", "==", "PENDING")),
-      (snap) => setPendaftarPending(snap.size),
-    );
-    const stopBerita = onSnapshot(collection(db, "news"), (snap) =>
-      setTotalBerita(snap.size),
-    );
-    // Firestore rules batasi baca auditLogs khusus superadmin.
+    const stopWB = liveQuery({
+      tables: ["users"],
+      load: () => listRows("users", (q) => q.eq("kd_role", 22)),
+      onData: (rows) => setTotalWB(rows.length),
+      onError: (err) => console.error(err),
+    });
+    const stopPengajar = liveQuery({
+      tables: ["users"],
+      load: () => listRows("users", (q) => q.eq("kd_role", 33)),
+      onData: (rows) => setTotalPengajar(rows.length),
+      onError: (err) => console.error(err),
+    });
+    const stopPendaftar = liveQuery({
+      tables: ["registrations"],
+      load: () => listRows("registrations", (q) => q.eq("status", "PENDING")),
+      onData: (rows) => setPendaftarPending(rows.length),
+      onError: (err) => console.error(err),
+    });
+    const stopBerita = liveQuery({
+      tables: ["news"],
+      load: () => listRows("news"),
+      onData: (rows) => setTotalBerita(rows.length),
+      onError: (err) => console.error(err),
+    });
+    // RLS database batasi baca audit_logs khusus superadmin.
     const stopLogs =
       role === "superadmin"
-        ? onSnapshot(collection(db, "auditLogs"), (snap) => {
-            const items = snap.docs
-              .map((item) => ({ id: item.id, ...item.data() }))
-              .sort(
-                (a, b) =>
-                  (b.timestamp?.toMillis?.() || 0) -
-                  (a.timestamp?.toMillis?.() || 0),
-              )
-              .slice(0, 6);
-            setLogs(items);
+        ? liveQuery({
+            tables: ["audit_logs"],
+            load: () =>
+              listRows("audit_logs", (q) =>
+                q.order("occurred_at", { ascending: false }).limit(6),
+              ),
+            onData: (rows) => setLogs(rows),
+            onError: (err) => console.error(err),
           })
         : () => {};
     return () => {

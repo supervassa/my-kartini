@@ -1,19 +1,17 @@
 import { Outlet, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faRightFromBracket } from "@fortawesome/free-solid-svg-icons";
-import { signOut } from "firebase/auth";
-import { auth } from "../config/firebase";
 import { useAuth } from "../context/AuthContext";
 import LogoPKBM from "../assets/logo.png";
 import ThemeToggle from "../components/common/ThemeToggle";
 
 // Portal ringkas untuk calon Warga Belajar: hanya pembayaran pendaftaran & lengkapi profil.
 const CalonWBLayout = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
-    await signOut(auth);
+    await logout();
     navigate("/pendaftaran/login", { replace: true });
   };
 
