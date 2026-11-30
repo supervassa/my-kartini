@@ -86,10 +86,14 @@ service cloud.firestore {
     }
     function isValidPengajarProfileShape(data) {
       return data.keys().hasAll(['nama', 'email', 'role', 'kd_role', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['nama', 'email', 'mapelDiampu', 'noHp', 'role', 'kd_role', 'status', 'createdAt', 'updatedAt', 'lastLogin'])
+        && data.keys().hasOnly(['nama', 'email', 'username', 'emailKontak', 'mapelDiampu', 'noHp', 'role', 'kd_role', 'status', 'createdAt', 'updatedAt', 'lastLogin'])
         && data.nama is string && data.nama.size() > 1 && data.nama.size() <= 100
         && data.email is string && data.email.size() > 4 && data.email.size() <= 254
         && data.role == 'pengajar' && data.kd_role == 33 && data.status is bool
+        // Username = kredensial login pengajar (dipetakan ke synthetic email di client). Opsional di
+        // shape supaya akun pengajar lama (login email) tetap bisa diedit.
+        && (!('username' in data.keys()) || (data.username is string && data.username.size() >= 3 && data.username.size() <= 30))
+        && (!('emailKontak' in data.keys()) || (data.emailKontak is string && data.emailKontak.size() <= 254))
         && (!('mapelDiampu' in data.keys()) || (data.mapelDiampu is string && data.mapelDiampu.size() <= 100))
         && (!('noHp' in data.keys()) || (data.noHp is string && data.noHp.size() <= 30));
     }
@@ -570,6 +574,19 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['pwd', 'nomorInduk', 'updatedAt'])
         && request.resource.data.pwd is string && request.resource.data.pwd.size() >= 6 && request.resource.data.pwd.size() <= 64
         && request.resource.data.nomorInduk is string && request.resource.data.nomorInduk.size() >= 6 && request.resource.data.nomorInduk.size() <= 20
+        && isRecentServerTime(request.resource.data.updatedAt);
+      allow delete: if isStaff();
+    }
+
+    // pengajarSecrets/{uid}: password login pengajar (username) yang di-generate admin. Pola sama
+    // dengan wbSecrets: hanya staff yang boleh baca/tulis; pengajar tidak boleh baca miliknya sendiri.
+    match /pengajarSecrets/{uid} {
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly(['pwd', 'username', 'updatedAt'])
+        && request.resource.data.keys().hasAll(['pwd', 'username', 'updatedAt'])
+        && request.resource.data.pwd is string && request.resource.data.pwd.size() >= 6 && request.resource.data.pwd.size() <= 64
+        && request.resource.data.username is string && request.resource.data.username.size() >= 3 && request.resource.data.username.size() <= 30
         && isRecentServerTime(request.resource.data.updatedAt);
       allow delete: if isStaff();
     }

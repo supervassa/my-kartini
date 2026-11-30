@@ -79,3 +79,37 @@ export const generateWbPassword = () => {
   for (let i = 0; i < 3; i += 1) digits += String(2 + randomInt(8));
   return `${kata}-${digits}`;
 };
+
+// --- Pengajar: login pakai username + password dari admin (sama seperti WB) ---
+// Username dipetakan ke synthetic email di domain khusus pengajar. Keunikan username
+// dijaga Firebase Auth lewat email yang sama (auth/email-already-in-use).
+export const PENGAJAR_LOGIN_EMAIL_DOMAIN = "pengajar.pkbm-kartini.local";
+
+export const normalizeUsernamePengajar = (value) =>
+  String(value || "").trim().toLowerCase();
+
+export const buildPengajarLoginEmail = (username) =>
+  `${normalizeUsernamePengajar(username)}@${PENGAJAR_LOGIN_EMAIL_DOMAIN}`;
+
+// 3-30 karakter: huruf kecil, angka, titik, strip, garis bawah; mulai huruf/angka.
+const USERNAME_PENGAJAR_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+export const isValidUsernamePengajar = (value) =>
+  USERNAME_PENGAJAR_RE.test(normalizeUsernamePengajar(value));
+
+// Saran username dari nama lengkap: "Budi Santoso" -> "budi.santoso".
+// Bila sudah dipakai pengajar lain (existing), ditambah angka: budi.santoso2, budi.santoso3, ...
+export const suggestUsernamePengajar = (nama, existing = []) => {
+  const taken = new Set(existing.map(normalizeUsernamePengajar));
+  const base = String(nama || "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ".")
+    .replace(/^\.+|\.+$/g, "")
+    .slice(0, 24)
+    .replace(/\.+$/g, "");
+  const root = base.length >= 3 ? base : "pengajar";
+  let candidate = root;
+  for (let n = 2; taken.has(candidate); n += 1) candidate = `${root}${n}`;
+  return candidate;
+};

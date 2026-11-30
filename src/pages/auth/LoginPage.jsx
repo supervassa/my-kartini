@@ -16,12 +16,12 @@ const readInitialMode = () => {
 };
 
 const LoginPage = () => {
-  // "wb" = login Warga Belajar pakai Nomor Induk; "staf" = Pengajar & Staf pakai email.
+  // "wb" = login Warga Belajar pakai Nomor Induk; "staf" = Pengajar & Staf pakai username/email.
   const [mode, setMode] = useState(readInitialMode);
 
   // State untuk form
   const [nomorInduk, setNomorInduk] = useState("");
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
@@ -38,7 +38,7 @@ const LoginPage = () => {
   const navigate = useNavigate();
   const {
     loginWithGoogle,
-    loginWithEmail,
+    loginWithIdentifier,
     loginWithNomorInduk,
     currentUser,
     authError,
@@ -94,16 +94,16 @@ const LoginPage = () => {
     }
   };
 
-  const handleEmailLogin = async (e) => {
+  const handleStafLogin = async (e) => {
     e.preventDefault();
     setIsLoading(true);
     setErrorMsg("");
     clearAuthError();
     try {
-      await loginWithEmail(email, password);
+      await loginWithIdentifier(identifier, password);
       // Redirect otomatis diurus oleh useEffect di atas jika berhasil
     } catch {
-      setErrorMsg("Email atau Password salah, atau akun tidak terdaftar.");
+      setErrorMsg("Username/Email atau Password salah, atau akun tidak terdaftar.");
       setIsLoading(false);
     }
   };
@@ -122,7 +122,7 @@ const LoginPage = () => {
   };
 
   const openResetModal = () => {
-    setResetEmail(email);
+    setResetEmail(identifier);
     setResetStatus("");
     setIsResetOpen(true);
   };
@@ -272,18 +272,20 @@ const LoginPage = () => {
             </>
           ) : (
             <>
-              <form onSubmit={handleEmailLogin} className="space-y-5">
+              <form onSubmit={handleStafLogin} className="space-y-5">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                    Email
+                    Username atau Email
                   </label>
                   <input
-                    type="email"
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
                     required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
                     className="w-full px-4 py-2 border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all"
-                    placeholder="nama@email.com"
+                    placeholder="username atau nama@email.com"
                   />
                 </div>
                 <div>
@@ -291,13 +293,19 @@ const LoginPage = () => {
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">
                       Password
                     </label>
-                    <button
-                      type="button"
-                      onClick={openResetModal}
-                      className="text-xs font-medium text-red-600 dark:text-red-400 hover:text-red-500"
-                    >
-                      Lupa password?
-                    </button>
+                    {identifier.includes("@") ? (
+                      <button
+                        type="button"
+                        onClick={openResetModal}
+                        className="text-xs font-medium text-red-600 dark:text-red-400 hover:text-red-500"
+                      >
+                        Lupa password?
+                      </button>
+                    ) : (
+                      <span className="text-xs text-gray-500 dark:text-slate-400">
+                        Lupa password? Hubungi admin
+                      </span>
+                    )}
                   </div>
                   <div className="relative">
                     <input

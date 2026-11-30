@@ -170,7 +170,7 @@ export const PengajarLayout = () => {
                     {displayName}
                   </p>
                   <p className="text-xs text-slate-400 truncate">
-                    {currentUser?.email}
+                    {currentUser?.username || currentUser?.email}
                   </p>
                 </div>
               </div>

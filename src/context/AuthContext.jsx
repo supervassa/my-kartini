@@ -15,7 +15,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { auth, db } from "../config/firebase.js"; // Pastikan path ke file firebase.js Anda benar
-import { buildWbLoginEmail } from "../utils/wbLogin.js";
+import { buildPengajarLoginEmail, buildWbLoginEmail } from "../utils/wbLogin.js";
 
 const AuthContext = createContext();
 
@@ -196,6 +196,15 @@ export const AuthProvider = ({ children }) => {
     return result;
   };
 
+  // Login Pengajar & Staf: isian berisi "@" dianggap email (staf/admin, akun pengajar lama);
+  // selain itu dianggap username pengajar dan dipetakan ke synthetic email (seperti WB).
+  const loginWithIdentifier = async (identifier, password) => {
+    const id = String(identifier || "").trim().toLowerCase();
+    const email = id.includes("@") ? id : buildPengajarLoginEmail(id);
+    const result = await signInWithEmailAndPassword(auth, email, password);
+    return result;
+  };
+
   // Login Warga Belajar: Nomor Induk (angka) dipetakan ke synthetic email di balik layar.
   const loginWithNomorInduk = async (nomorInduk, password) => {
     const result = await signInWithEmailAndPassword(
@@ -220,6 +229,7 @@ export const AuthProvider = ({ children }) => {
     clearAuthError: () => setAuthError(""),
     loginWithGoogle,
     loginWithEmail,
+    loginWithIdentifier,
     loginWithNomorInduk,
     logout,
   };

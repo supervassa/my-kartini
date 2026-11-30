@@ -15,6 +15,7 @@ dist-ssr
 # Kunci service account Firebase Admin (JANGAN commit)
 serviceAccountKey.json
 scripts/serviceAccountKey.json
+*adminsdk*.json
 *serviceAccount*.json
 
 # Editor directories and files

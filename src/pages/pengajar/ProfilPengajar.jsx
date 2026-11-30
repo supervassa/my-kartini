@@ -49,7 +49,7 @@ const ProfilPengajar = () => {
             {currentUser?.nama}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-            {currentUser?.email}
+            {currentUser?.username || currentUser?.email}
           </p>
         </div>
       </div>
@@ -72,9 +72,11 @@ const ProfilPengajar = () => {
             </p>
           </div>
           <div>
-            <p className="text-xs text-slate-400">Email</p>
+            <p className="text-xs text-slate-400">
+              {currentUser?.username ? "Username" : "Email"}
+            </p>
             <p className="font-semibold text-slate-800 dark:text-slate-100 mt-0.5">
-              {currentUser?.email}
+              {currentUser?.username || currentUser?.email}
             </p>
           </div>
           <div>
@@ -128,19 +130,28 @@ const ProfilPengajar = () => {
           <p className="font-semibold text-slate-800 dark:text-slate-100">
             Ganti Password
           </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {resetSent
-              ? "Tautan reset password sudah dikirim ke email Anda."
-              : "Kami akan kirim tautan reset password ke email Anda."}
-          </p>
+          {currentUser?.username ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Password login diatur oleh admin PKBM KARTINI. Hubungi admin
+              untuk mengganti password.
+            </p>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {resetSent
+                ? "Tautan reset password sudah dikirim ke email Anda."
+                : "Kami akan kirim tautan reset password ke email Anda."}
+            </p>
+          )}
         </div>
-        <button
-          onClick={handleResetPassword}
-          disabled={resetSent}
-          className="px-4 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 shrink-0"
-        >
-          {resetSent ? "Terkirim" : "Kirim Email Reset"}
-        </button>
+        {!currentUser?.username && (
+          <button
+            onClick={handleResetPassword}
+            disabled={resetSent}
+            className="px-4 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 shrink-0"
+          >
+            {resetSent ? "Terkirim" : "Kirim Email Reset"}
+          </button>
+        )}
       </div>
     </section>
   );

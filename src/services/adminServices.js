@@ -22,9 +22,12 @@ import {
 } from "firebase/auth";
 import { getSecondaryAuth } from "./adminManagement.js";
 import {
+  buildPengajarLoginEmail,
   buildWbLoginEmail,
   generateWbPassword,
   isValidNIK,
+  isValidUsernamePengajar,
+  normalizeUsernamePengajar,
 } from "../utils/wbLogin.js";
 import {
   notifyBeritaBaru,
@@ -73,16 +76,24 @@ const createAuthAccount = async ({
       password || generateTempPassword(),
     );
     const uid = credential.user.uid;
-    await setDoc(doc(db, "users", uid), {
-      ...extra,
-      nama,
-      email: cleanEmail,
-      role,
-      kd_role,
-      status,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    try {
+      await setDoc(doc(db, "users", uid), {
+        ...extra,
+        nama,
+        email: cleanEmail,
+        role,
+        kd_role,
+        status,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      // Profil gagal ditulis: buang akun Auth yang baru dibuat. Kalau dibiarkan, akun jadi yatim:
+      // bisa login tapi selalu ditolak AuthContext ("Data pengguna tidak ditemukan di sistem").
+      // Akun ini masih user aktif di secondaryAuth, jadi bisa dihapus langsung dari sini.
+      await credential.user.delete().catch(() => {});
+      throw err;
+    }
     if (sendResetEmail) {
       await sendPasswordResetEmail(secondaryAuth, cleanEmail);
     }
@@ -448,25 +459,140 @@ export const deleteWBPhoto = async (wbId, actor) => {
 };
 
 // --- 2. MANAJEMEN PENGAJAR ---
+// Pengajar login pakai username + password yang di-generate admin, sama seperti WB (bukan email).
+// Username dipetakan ke synthetic email (buildPengajarLoginEmail). Email kontak disimpan terpisah.
+// Akun pengajar lama yang login pakai email tidak punya username dan tetap berfungsi.
 export const createPengajar = async (dataPengajar, actor) => {
-  const { nama, email, ...extra } = dataPengajar;
-  const uid = await createAuthAccount({
-    nama,
-    email,
-    kd_role: 33,
-    role: "pengajar",
-    extra,
+  const { nama, username: rawUsername, emailKontak } = dataPengajar;
+  const username = normalizeUsernamePengajar(rawUsername);
+  if (!isValidUsernamePengajar(username)) {
+    throw new Error(
+      "Username 3–30 karakter: huruf kecil, angka, titik, strip, atau garis bawah.",
+    );
+  }
+  const kontak = String(emailKontak || "").trim().toLowerCase();
+  const password = generateWbPassword();
+
+  let uid;
+  try {
+    uid = await createAuthAccount({
+      nama,
+      email: buildPengajarLoginEmail(username),
+      kd_role: 33,
+      role: "pengajar",
+      extra: { username, ...(kontak ? { emailKontak: kontak } : {}) },
+      password,
+      sendResetEmail: false,
+    });
+  } catch (err) {
+    if (err.code === "auth/email-already-in-use") {
+      throw new Error("Username sudah dipakai pengajar lain.", { cause: err });
+    }
+    throw err;
+  }
+
+  // Simpan password supaya admin bisa membacakannya lagi & mereset (pola sama dengan wbSecrets).
+  // Rules: pengajarSecrets hanya bisa diakses staff.
+  await setDoc(doc(db, "pengajarSecrets", uid), {
+    pwd: password,
+    username,
+    updatedAt: serverTimestamp(),
   });
-  await createAuditLog(actor, "CREATE", "MANAJEMEN_PENGAJAR", uid, { nama });
-  return uid;
+
+  await createAuditLog(actor, "CREATE", "MANAJEMEN_PENGAJAR", uid, {
+    nama,
+    username,
+  });
+  return { uid, username, password };
+};
+
+// Baca password pengajar tersimpan untuk admin. Null bila belum tersimpan (akun lama).
+export const getPengajarPassword = async (pengajar) => {
+  const snap = await getDoc(doc(db, "pengajarSecrets", pengajar.id));
+  return snap.exists() ? snap.data().pwd || null : null;
+};
+
+// Reset password pengajar dari sisi admin. Tanpa Admin SDK, caranya sama dengan resetWBPassword:
+// login sebagai pengajar di app sekunder memakai password lama (dari pengajarSecrets), lalu updatePassword.
+export const resetPengajarPassword = async (pengajar, actor) => {
+  if (!pengajar.username) {
+    throw new Error(
+      "Pengajar ini memakai email login. Gunakan 'Kirim Email Reset Password'.",
+    );
+  }
+  const username = normalizeUsernamePengajar(pengajar.username);
+  const secretSnap = await getDoc(doc(db, "pengajarSecrets", pengajar.id));
+  const oldPwd = secretSnap.exists() ? secretSnap.data().pwd : null;
+  if (!oldPwd) {
+    throw new Error(
+      "Password lama pengajar tidak tersimpan sehingga reset otomatis gagal. Hapus lalu tambah ulang pengajar.",
+    );
+  }
+
+  const newPwd = generateWbPassword();
+  const secondaryAuth = getSecondaryAuth();
+  try {
+    const cred = await signInWithEmailAndPassword(
+      secondaryAuth,
+      buildPengajarLoginEmail(username),
+      oldPwd,
+    );
+    await updatePassword(cred.user, newPwd);
+  } catch (err) {
+    if (
+      err.code === "auth/wrong-password" ||
+      err.code === "auth/invalid-credential"
+    ) {
+      throw new Error(
+        "Password tersimpan tidak cocok dengan akun login pengajar. Reset otomatis gagal.",
+        { cause: err },
+      );
+    }
+    throw err;
+  } finally {
+    await signOut(secondaryAuth).catch(() => {});
+  }
+
+  await updateDoc(doc(db, "pengajarSecrets", pengajar.id), {
+    pwd: newPwd,
+    username,
+    updatedAt: serverTimestamp(),
+  });
+  await createAuditLog(actor, "UPDATE", "MANAJEMEN_PENGAJAR", pengajar.id, {
+    event: "RESET_PASSWORD",
+  });
+  return newPwd;
+};
+
+// Ekspor kredensial pengajar (CSV), setara dengan ekspor kredensial WB.
+// Hanya pengajar yang sudah punya username (akun lama belum punya password tersimpan).
+const csvCellPengajar = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+
+export const buildPengajarCredentialsCsv = async (pengajarList) => {
+  const withUsername = pengajarList.filter((p) => p.username);
+  const lines = ["Nama,Username,Password,Email Kontak"];
+  for (const p of withUsername) {
+    let pwd = "";
+    try {
+      pwd = (await getPengajarPassword(p)) || "";
+    } catch {
+      /* password tidak terbaca — biarkan kosong */
+    }
+    lines.push(
+      [p.nama, p.username, pwd, p.emailKontak || ""].map(csvCellPengajar).join(","),
+    );
+  }
+  return lines.join("\r\n");
 };
 
 export const updatePengajar = (pengajarId, dataPengajar, actor) =>
   updateUserRecord(pengajarId, dataPengajar, actor, "MANAJEMEN_PENGAJAR");
 export const setPengajarStatus = (pengajar, actor) =>
   toggleUserStatus(pengajar, actor, "MANAJEMEN_PENGAJAR");
-export const deletePengajar = (pengajar, actor) =>
-  deleteUserRecord(pengajar, actor, "MANAJEMEN_PENGAJAR");
+export const deletePengajar = async (pengajar, actor) => {
+  await deleteDoc(doc(db, "pengajarSecrets", pengajar.id)).catch(() => {});
+  await deleteUserRecord(pengajar, actor, "MANAJEMEN_PENGAJAR");
+};
 
 // --- 3. MANAJEMEN MATA PELAJARAN ---
 // Kode mapel dibuat otomatis: huruf paket + nomor urut 2 digit per paket (A01, B01, C01...).
