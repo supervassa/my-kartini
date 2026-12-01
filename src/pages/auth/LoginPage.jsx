@@ -6,6 +6,73 @@ import { messageFromAuthError } from "../../lib/authErrors.js";
 import { supabase } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import LogoPKBM from "../../assets/logo.png"; // Pastikan path dan file logo benar
+import { CONTACT_INFO } from "../../config/contactInfo";
+
+// Saat true, halaman login ditutup sementara dan menampilkan pesan perbaikan.
+// Ubah ke false untuk membuka kembali login. Sesi yang sudah aktif tidak terpengaruh.
+const LOGIN_MAINTENANCE = false;
+
+const LoginMaintenance = () => (
+  <div className="font-sans text-gray-800 dark:text-slate-100 bg-gray-50 dark:bg-slate-950 min-h-screen flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8">
+    <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-gray-100 dark:border-slate-800 overflow-hidden">
+      <div className="bg-[#0b1f3d] py-6 px-8 flex flex-col items-center">
+        <img
+          src={LogoPKBM}
+          alt="Logo PKBM KARTINI"
+          className="w-16 h-16 object-contain mb-3 bg-white rounded-full p-1"
+        />
+        <h2 className="text-xl font-bold text-white text-center">
+          Halaman Login Sedang Dalam Perbaikan
+        </h2>
+      </div>
+
+      <div className="p-8 space-y-5 text-sm leading-relaxed">
+        <p className="text-gray-700 dark:text-slate-300">
+          Login untuk Warga Belajar, Pengajar, dan Staf sementara tidak dapat
+          digunakan karena sistem sedang diperbaiki. Kami belum dapat
+          memastikan kapan perbaikan selesai, jadi silakan coba lagi nanti.
+        </p>
+
+        <div className="rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30 p-4 space-y-2">
+          <p className="font-semibold text-blue-800 dark:text-blue-300">
+            Yang masih bisa dilakukan:
+          </p>
+          <ul className="list-disc pl-5 space-y-1 text-blue-900 dark:text-blue-200">
+            <li>
+              Calon Warga Belajar baru dapat mengisi formulir pendaftaran di{" "}
+              <Link to="/daftar" className="font-semibold underline">
+                halaman pendaftaran
+              </Link>
+              .
+            </li>
+            <li>
+              Calon Warga Belajar yang sudah mendaftar dapat login di{" "}
+              <Link to="/pendaftaran/login" className="font-semibold underline">
+                halaman login calon
+              </Link>
+              .
+            </li>
+          </ul>
+        </div>
+
+        <p className="text-gray-700 dark:text-slate-300">
+          Untuk keperluan mendesak, silakan datang langsung ke{" "}
+          <span className="font-semibold">{CONTACT_INFO.addressOneLine}</span>.
+        </p>
+
+        <div className="pt-2 flex flex-col sm:flex-row gap-3">
+          <Link
+            to="/"
+            className="flex-1 text-center px-5 py-2.5 rounded-lg bg-[#0b1f3d] text-white font-semibold hover:bg-blue-900"
+          >
+            Kembali ke Beranda
+          </Link>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
 
 // Kegagalan kredensial memakai kalimat khusus per mode (WB pakai Nomor Induk). Error lain
 // (jaringan, rate limit, akun belum aktif) memakai pesan dari authErrors.
@@ -164,6 +231,8 @@ const LoginPage = () => {
         ? "bg-white dark:bg-slate-700 text-[#0b1f3d] dark:text-white shadow-sm"
         : "text-gray-500 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200"
     }`;
+
+  if (LOGIN_MAINTENANCE) return <LoginMaintenance />;
 
   return (
     <div className="font-sans text-gray-800 dark:text-slate-100 bg-gray-50 dark:bg-slate-950 min-h-screen flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8">

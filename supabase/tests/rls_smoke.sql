@@ -319,6 +319,42 @@ select public._t('admin catat aksi tidak dikenal ditolak', '00000000-0000-4000-8
   $q$insert into public.audit_logs (id, action, module, target_id, target_type, performed_by, occurred_at)
      values ('log5', 'HAPUS_SEMUA', 'MANAJEMEN_WB', 'fbWb1', 'USER', 'fbAdmin', now())$q$, 'fail');
 
+\echo '== tahap 1: roles, paket, pengajar_mapel =='
+select public._t('anon baca paket (3)', null, $q$select * from public.paket$q$, 'count=3');
+select public._t('anon baca roles (5)', null, $q$select * from public.roles$q$, 'count=5');
+select public._t('admin tambah paket ditolak', '00000000-0000-4000-8000-000000000002',
+  $q$insert into public.paket (kode, setara, urutan) values ('Paket Z', 'X', 9)$q$, 'fail');
+select public._t('admin tambah mapel dengan paket tak dikenal ditolak', '00000000-0000-4000-8000-000000000002',
+  $q$insert into public.subjects (id, nama, paket) values ('mapelX2', 'X', 'Paket Z')$q$, 'fail');
+select public._t('admin hubungkan pengajar ke mapel', '00000000-0000-4000-8000-000000000002',
+  $q$insert into public.pengajar_mapel (pengajar_id, mapel_id) values ('fbPeng', 'mapelMtk')$q$, 'ok');
+select public._t('admin hubungkan WB sebagai pengajar ditolak', '00000000-0000-4000-8000-000000000002',
+  $q$insert into public.pengajar_mapel (pengajar_id, mapel_id) values ('fbWb1', 'mapelMtk')$q$, 'fail');
+select public._t('WB tambah pengajar_mapel ditolak', '00000000-0000-4000-8000-000000000004',
+  $q$insert into public.pengajar_mapel (pengajar_id, mapel_id) values ('fbPeng', 'mapelBio')$q$, 'fail');
+select public._t('pengajar baca pengajar_mapel (1)', '00000000-0000-4000-8000-000000000003',
+  $q$select * from public.pengajar_mapel$q$, 'count=1');
+
+do $$
+begin
+  begin
+    update public.users set kd_role = 11 where id = 'fbWb1';
+    raise notice 'FAIL foreign key (role, kd_role): update lolos';
+  exception when others then
+    raise notice 'PASS foreign key (role, kd_role) menolak wb dengan kd_role 11 | %', sqlerrm;
+  end;
+end $$;
+
+do $$
+begin
+  begin
+    insert into public.pengajar_mapel (pengajar_id, mapel_id) values ('fbWb2', 'mapelMtk');
+    raise notice 'FAIL trigger pengajar_mapel: insert lolos';
+  exception when others then
+    raise notice 'PASS trigger pengajar_mapel menolak pengajar_id bukan pengajar | %', sqlerrm;
+  end;
+end $$;
+
 -- Trigger append-only berlaku juga untuk penulis tepercaya (postgres).
 do $$
 begin

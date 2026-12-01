@@ -21,28 +21,12 @@
 // lalu wb_secrets (ciphertext tetap valid karena user_id = UID Firebase lama, sama dengan AAD).
 
 import { createClient } from "@supabase/supabase-js";
-import { readFile, writeFile, access } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decryptWbSecret, generateWbPassword } from "../../supabase/functions/_shared/wbSecret.ts";
-import {
-  IMPORT_ORDER,
-  auditWbNik,
-  transformAuditLogs,
-  transformClassSessions,
-  transformInvoices,
-  transformMail,
-  transformNews,
-  transformNotificationReads,
-  transformNotifications,
-  transformPresensi,
-  transformRegistrations,
-  transformSchedules,
-  transformSubjects,
-  transformTugas,
-  transformUsers,
-  transformWbPhotos,
-} from "./transform.mjs";
+import { IMPORT_ORDER } from "./transform.mjs";
+import { loadTables } from "./load-tables.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(here, "out");
@@ -55,51 +39,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const log = (...m) => console.log(...m);
 
-async function readJson(name, fallback = []) {
-  const file = path.join(OUT, `${name}.json`);
-  try {
-    await access(file);
-  } catch {
-    log(`  (lewati: ${name}.json tidak ada)`);
-    return fallback;
-  }
-  return JSON.parse(await readFile(file, "utf8"));
-}
-
 // ---------------------------------------------------------------------------
-// 1. Baca dan ubah
+// 1. Baca dan ubah (logika bersama di load-tables.mjs)
 // ---------------------------------------------------------------------------
 log("==> Baca ekspor");
-const [users, admins, wbNik, subjects, schedules, tugas, news, classSessions, presensi, invoices,
-  registrations, notifications, notificationReads, auditLogs, wbPhotos, mail, wbSecretRows] = await Promise.all([
-  readJson("users"), readJson("admins"), readJson("wbNik"), readJson("subjects"), readJson("schedules"),
-  readJson("tugas"), readJson("news"), readJson("classSessions"), readJson("presensi"), readJson("invoices"),
-  readJson("registrations"), readJson("notifications"), readJson("notificationReads"), readJson("auditLogs"),
-  readJson("wbPhotos"), readJson("mail"), readJson("wb_secrets"),
-]);
-
+const { tables, issues, wbSecretRows } = await loadTables(OUT, log);
 log("==> Ubah ke bentuk tabel");
-const issues = [];
-const userT = transformUsers(users, admins);
-issues.push(...userT.issues);
-issues.push(...auditWbNik(wbNik, userT.rows));
-
-const tables = {
-  users: userT.rows,
-  subjects: transformSubjects(subjects).rows,
-  schedules: transformSchedules(schedules).rows,
-  tugas: transformTugas(tugas).rows,
-  class_sessions: transformClassSessions(classSessions).rows,
-  presensi: transformPresensi(presensi).rows,
-  invoices: transformInvoices(invoices).rows,
-  registrations: transformRegistrations(registrations).rows,
-  news: transformNews(news).rows,
-  notifications: transformNotifications(notifications).rows,
-  notification_reads: transformNotificationReads(notificationReads).rows,
-  audit_logs: transformAuditLogs(auditLogs).rows,
-  wb_photos: transformWbPhotos(wbPhotos).rows,
-  mail_outbox: transformMail(mail).rows,
-};
 for (const [name, rows] of Object.entries(tables)) log(`  ${name}: ${rows.length}`);
 log(`  wb_secrets: ${wbSecretRows.length}`);
 log(`  isu terdeteksi: ${issues.length}`);
@@ -194,16 +139,28 @@ for (const row of tables.users) {
 // Baris users tanpa auth_id tidak bisa login, tapi tetap ikut diimpor (data tidak hilang).
 const upsertChunks = async (table, rows, onConflict) => {
   let ok = 0;
+  // audit_logs bersifat append-only: rerun cukup melewati baris yang sudah ada (tanpa UPDATE).
+  const opts = { onConflict, ignoreDuplicates: table === "audit_logs" };
   for (let i = 0; i < rows.length; i += CHUNK) {
     const chunk = rows.slice(i, i + CHUNK);
-    const { error } = await admin.from(table).upsert(chunk, { onConflict });
+    const { error } = await admin.from(table).upsert(chunk, opts);
     if (!error) {
       ok += chunk.length;
       continue;
     }
     // Jika satu baris dalam chunk bermasalah, ulangi per baris agar baris lain tetap masuk.
     for (const row of chunk) {
-      const { error: rowError } = await admin.from(table).upsert(row, { onConflict });
+      let { error: rowError } = await admin.from(table).upsert(row, opts);
+      // Email yang sama dipakai dua profil (data lama Firebase), atau akun login lokal sudah dipakai:
+      // profil disimpan tanpa akun login, supaya referensi (presensi, notifikasi) tetap valid.
+      if (rowError && table === "users" && rowError.message.includes("users_auth_id_key")) {
+        issues.push({
+          collection: "users",
+          id: row.id,
+          reason: "email/akun login sudah dipakai profil lain; disimpan tanpa akun login",
+        });
+        ({ error: rowError } = await admin.from(table).upsert({ ...row, auth_id: null }, opts));
+      }
       if (rowError) report.errors.push({ table, id: row.id ?? row.user_id, message: rowError.message });
       else ok += 1;
     }

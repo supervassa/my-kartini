@@ -10,6 +10,15 @@
 // - audit: timestamp -> occurred_at; performedBy tetap teks (tanpa FK).
 // - Entri yang tidak valid TIDAK dibuang diam-diam: dicatat di `issues`.
 
+import { createHash } from "node:crypto";
+
+// ID Firestore (20 karakter acak) bukan uuid. Untuk kolom bertipe uuid, dibuat uuid
+// yang deterministik dari hash ID itu, sehingga impor yang diulang tetap menghasilkan ID yang sama.
+export const uuidFromId = (id) => {
+  const h = createHash("md5").update(String(id)).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+};
+
 const ROLE_KD = { superadmin: 99, admin: 11, pengajar: 33, wb: 22, calon_wb: 21 };
 const PAKET = ["Paket A", "Paket B", "Paket C"];
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T/;
@@ -186,8 +195,12 @@ export function transformUsers(userDocs, adminDocs = []) {
 }
 
 // --- subjects / schedules / tugas / news / invoices / notifications / registrations ---
+// Baris mapel ganda yang dibuang saat impor. Keputusan pemilik data:
+// "BAHASA INDONESIA" Paket C dua kali, dipertahankan C02 (id 7CzxUvINwqniwUvQH1OI).
+const MAPEL_DIBUANG = new Set(["X9JZRAGhasjsWG52fFAU"]);
+
 export function transformSubjects(docs) {
-  return ok(docs.map((d) => ({
+  return ok(docs.filter((d) => !MAPEL_DIBUANG.has(d.id)).map((d) => ({
     id: d.id,
     nama: d.nama,
     paket: d.paket,
@@ -303,7 +316,7 @@ export function transformAuditLogs(docs) {
 // dan pengiriman ulang bisa menyerbu pengguna dengan email lama. Ditandai failed.
 export function transformMail(docs) {
   return ok(docs.map((d) => ({
-    id: d.id,
+    id: uuidFromId(d.id),
     to_email: d.to,
     subject: d.message?.subject ?? "",
     html: d.message?.html ?? "",

@@ -175,6 +175,7 @@ const CODECS = {
   news: { pk: "id" },
   invoices: { pk: "id" },
   registrations: { pk: "id" },
+  registration_periods: { pk: "id" },
   notifications: { pk: "id" },
   class_sessions: { pk: "id", fromRow: lokasiFromRow, toRow: lokasiToRow },
   presensi: { pk: "id", fromRow: lokasiFromRow, toRow: lokasiToRow },

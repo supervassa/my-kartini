@@ -1,5 +1,7 @@
-import { nowIso, updateRow } from "../lib/db/index.js";
+import { getRow, nowIso, updateRow, upsertRow } from "../lib/db/index.js";
 import { invokeEdge } from "../lib/edge.js";
+import { isPeriodeValid } from "../../supabase/functions/_shared/periodePendaftaran.js";
+import { createAuditLog } from "./adminServices.js";
 
 // Batas waktu pembayaran pendaftaran sejak formulir dikirim (dihitung di server).
 export const REGISTRATION_DEADLINE_HOURS = 48;
@@ -128,4 +130,27 @@ export const markRegistrationExpired = async (uid) => {
   } catch {
     // Database menegakkan syarat; kegagalan di sini tidak fatal untuk UI.
   }
+};
+
+// --- 5. JADWAL PENDAFTARAN ---
+// Satu baris (id = 1). Null = admin belum mengatur periode. Dibaca publik; diubah hanya staf.
+export const getPeriodePendaftaran = () => getRow("registration_periods", 1);
+
+// Admin/superadmin mengatur tanggal buka dan tutup ("YYYY-MM-DD", WIB, inklusif).
+export const saveRegistrationPeriod = async ({ opensOn, closesOn }, actor) => {
+  if (!actor?.uid) throw new Error("Sesi admin tidak valid.");
+  if (!isPeriodeValid(opensOn, closesOn)) {
+    throw new Error("Tanggal tutup tidak boleh sebelum tanggal buka.");
+  }
+  await upsertRow("registration_periods", {
+    id: 1,
+    opensOn,
+    closesOn,
+    updatedBy: actor.uid,
+  });
+  // Aksi audit terbatas (CREATE/UPDATE/...), jadi pakai UPDATE; targetId = id periode.
+  await createAuditLog(actor, "UPDATE", "PENDAFTARAN", "1", {
+    opensOn,
+    closesOn,
+  });
 };

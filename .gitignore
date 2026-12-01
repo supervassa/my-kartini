@@ -31,3 +31,13 @@ scripts/serviceAccountKey.json
 
 # Hasil ekspor Firestore (data pribadi), jangan di-commit
 scripts/migrate/out/
+
+# Secret lokal untuk Edge Functions (kunci enkripsi, URL), jangan di-commit
+supabase/functions/.env
+supabase/functions/.env.*
+
+# Secret untuk skrip migrasi (service role key, kunci enkripsi WB), jangan di-commit
+.env.migrasi
+
+# Catatan lokal (akses, cara menjalankan): jangan di-commit
+CATATAN-LOKAL.md

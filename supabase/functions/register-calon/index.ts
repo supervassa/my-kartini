@@ -4,10 +4,13 @@
 //
 // Tidak butuh login: dipanggil dari halaman pendaftaran dengan anon key.
 // Deadline pembayaran (48 jam) dihitung di server.
+// Formulir hanya diterima di dalam periode pendaftaran (tabel registration_periods, lihat
+// ../_shared/periodePendaftaran.js). Di luar periode dibalas 403.
 //
 // Secrets: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, APP_URL, APP_ORIGIN (opsional)
 
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
+import { hariIniWib, statusPendaftaran } from '../_shared/periodePendaftaran.js';
 
 const DEADLINE_HOURS = 48;
 const JENIS_KELAMIN = ['L', 'P'];
@@ -27,6 +30,15 @@ function json(status: number, body: Record<string, unknown>): Response {
 
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } };
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+// "2026-12-01" -> "1 Desember 2026" untuk pesan ke calon.
+const tanggalIndonesia = (iso: string): string =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('id-ID', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -62,6 +74,27 @@ Deno.serve(async (req) => {
   try {
     const url = Deno.env.get('SUPABASE_URL')!;
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, clientOptions);
+
+    // Cek jadwal dulu, sebelum ada akun yang dibuat.
+    const { data: periodeRow, error: periodeError } = await admin
+      .from('registration_periods')
+      .select('opens_on, closes_on')
+      .eq('id', 1)
+      .maybeSingle();
+    if (periodeError) return json(500, { error: 'db-error' });
+    const periode = periodeRow
+      ? { opensOn: periodeRow.opens_on, closesOn: periodeRow.closes_on }
+      : null;
+    const status = statusPendaftaran(periode, hariIniWib());
+    if (status === 'belum-buka') {
+      return json(403, {
+        error: 'pendaftaran-belum-dibuka',
+        message: `Pendaftaran belum dibuka. Dibuka mulai ${tanggalIndonesia(periode!.opensOn)}.`,
+      });
+    }
+    if (status !== 'buka') {
+      return json(403, { error: 'pendaftaran-ditutup', message: 'Pendaftaran sedang ditutup.' });
+    }
 
     // Password acak sekali pakai. Calon membuat password asli lewat tautan email.
     const password = `Tmp-${crypto.randomUUID()}`;

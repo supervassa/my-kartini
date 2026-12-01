@@ -8,8 +8,10 @@ import {
   transformNotificationReads,
   transformPresensi,
   transformRegistrations,
+  transformSubjects,
   transformUsers,
   auditWbNik,
+  uuidFromId,
 } from "./transform.mjs";
 
 const results = [];
@@ -160,6 +162,27 @@ test("mail: tidak dikirim ulang (status failed + catatan)", () => {
 test("auditWbNik: indeks tanpa pemilik dicatat", () => {
   const issues = auditWbNik([{ id: "3271000000000077", uid: "x" }], []);
   assert.equal(issues.length, 1);
+});
+
+test("uuidFromId: format uuid, deterministik, beda untuk ID beda", () => {
+  const a = uuidFromId("abc123");
+  assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  assert.equal(uuidFromId("abc123"), a);
+  assert.notEqual(uuidFromId("abc124"), a);
+});
+
+test("mail: id Firestore diubah jadi uuid valid", () => {
+  const { rows } = transformMail([{ id: "eCaGa1YflWKB89BAEwVX", to: "a@b.id", message: { subject: "S", html: "H" } }]);
+  assert.match(rows[0].id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+});
+
+test("subjects: mapel ganda yang sudah diputuskan dibuang, yang lain tetap", () => {
+  const { rows } = transformSubjects([
+    { id: "X9JZRAGhasjsWG52fFAU", nama: "BAHASA INDONESIA", paket: "Paket C", kode: "C11" },
+    { id: "7CzxUvINwqniwUvQH1OI", nama: "BAHASA INDONESIA", paket: "Paket C", kode: "C02" },
+  ]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, "7CzxUvINwqniwUvQH1OI");
 });
 
 console.log(results.join("\n"));

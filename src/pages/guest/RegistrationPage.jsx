@@ -1,14 +1,21 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Navbar from "../../components/guest/Navbar";
 import Footer from "../../components/guest/Footer";
 import DateField from "../../components/common/DateField";
 import { messageFromEdgeError } from "../../lib/authErrors.js";
 import SelectField from "../../components/common/SelectField";
+import { liveQuery } from "../../lib/db/index.js";
+import { formatTanggalPanjang } from "../../utils/tanggal";
 import {
   REGISTRATION_DEADLINE_HOURS,
+  getPeriodePendaftaran,
   submitRegistration,
 } from "../../services/registrationServices";
+import {
+  hariIniWib,
+  statusPendaftaran,
+} from "../../../supabase/functions/_shared/periodePendaftaran.js";
 
 const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
@@ -27,11 +34,66 @@ const EMPTY = {
 const inputCls =
   "w-full p-2 border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 rounded focus:ring-red-500 focus:border-red-500";
 
+// Pesan saat formulir belum dibuka, sudah ditutup, atau jadwalnya belum diatur.
+const JadwalTutup = ({ status, periode }) => {
+  const rentang = periode
+    ? `${formatTanggalPanjang(periode.opensOn)} s.d. ${formatTanggalPanjang(periode.closesOn)}`
+    : "";
+  const judul =
+    status === "belum-buka"
+      ? "Pendaftaran belum dibuka"
+      : status === "ditutup"
+        ? "Pendaftaran sudah ditutup"
+        : "Jadwal pendaftaran belum ditetapkan";
+  return (
+    <div className="text-center space-y-3 py-4">
+      <div className="mx-auto w-14 h-14 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl font-bold">
+        !
+      </div>
+      <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+        {judul}
+      </h2>
+      <p className="text-sm text-gray-600 dark:text-slate-300 max-w-md mx-auto">
+        {status === "belum-buka" &&
+          `Formulir pendaftaran dibuka pada periode ${rentang}.`}
+        {status === "ditutup" &&
+          `Periode pendaftaran ${rentang} sudah berakhir. Pantau informasi dari PKBM KARTINI untuk jadwal berikutnya.`}
+        {status === "belum-diatur" &&
+          "Silakan cek kembali nanti."}
+      </p>
+    </div>
+  );
+};
+
 const RegistrationPage = () => {
   const [formData, setFormData] = useState(EMPTY);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [doneEmail, setDoneEmail] = useState("");
+  // undefined = belum dimuat; null = admin belum mengatur periode.
+  const [periode, setPeriode] = useState(undefined);
+  const [periodeError, setPeriodeError] = useState("");
+
+  // Jadwal ikut berubah realtime saat admin membuka/menutup pendaftaran.
+  useEffect(
+    () =>
+      liveQuery({
+        tables: ["registration_periods"],
+        load: getPeriodePendaftaran,
+        onData: (p) => {
+          setPeriode(p);
+          setPeriodeError("");
+        },
+        onError: () =>
+          setPeriodeError(
+            "Jadwal pendaftaran gagal dimuat. Muat ulang halaman ini.",
+          ),
+      }),
+    [],
+  );
+
+  const status =
+    periode === undefined ? null : statusPendaftaran(periode, hariIniWib());
 
   const handleChange = (e) =>
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -97,8 +159,25 @@ const RegistrationPage = () => {
                   Ke Halaman Login
                 </Link>
               </div>
+            ) : periodeError ? (
+              <p className="text-center text-sm text-red-600 dark:text-red-400">
+                {periodeError}
+              </p>
+            ) : status === null ? (
+              <p className="text-center text-sm text-gray-500 dark:text-slate-400">
+                Memuat jadwal pendaftaran…
+              </p>
+            ) : status !== "buka" ? (
+              <JadwalTutup status={status} periode={periode} />
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
+                <p className="text-sm text-gray-700 dark:text-slate-200 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-lg p-3">
+                  Pendaftaran dibuka sampai{" "}
+                  <span className="font-semibold">
+                    {formatTanggalPanjang(periode.closesOn)}
+                  </span>
+                  .
+                </p>
                 <h2 className="text-xl font-bold text-gray-900 dark:text-white border-b-2 border-gray-100 dark:border-slate-800 pb-2">
                   Data Diri
                 </h2>
