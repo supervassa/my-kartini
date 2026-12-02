@@ -42,7 +42,7 @@ const NewsSection = () => {
           <SectionHeading
             className="mb-0"
             eyebrow={t("Kabar Terkini")}
-            title={t("Seputar PKBM")}
+            title={t("Kegiatan dan Berita PKBM Kartini")}
             desc={t("Kegiatan, pengumuman, dan pencapaian warga belajar.")}
           />
           <Link

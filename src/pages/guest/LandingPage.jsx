@@ -8,9 +8,13 @@ import NewsSection from "../../components/guest/NewsSection";
 import FaqSection from "../../components/guest/FaqSection";
 import ContactSection from "../../components/guest/ContactSection";
 import Footer from "../../components/guest/Footer";
+import { useSeo } from "../../utils/useSeo";
+import { HOME_SEO, HOME_META_TAGS, HOME_JSON_LD } from "../../config/seo";
 
 // Urutan section: kenali → akses cepat → program → cara daftar → fasilitas → kabar → tanya jawab → kontak.
 const LandingPage = () => {
+  useSeo({ title: HOME_SEO.title, tags: HOME_META_TAGS, jsonLd: HOME_JSON_LD });
+
   return (
     <div className="font-sans text-gray-800 dark:text-slate-100 bg-gray-50 dark:bg-slate-950 min-h-screen flex flex-col transition-colors">
       <Navbar />

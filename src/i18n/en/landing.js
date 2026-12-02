@@ -1,5 +1,13 @@
 // Kamus EN: komponen landing page. Milik agen shared.
 export default {
+  // Judul SEO beranda (H1 dan H2)
+  "– Pendidikan Kesetaraan Paket A, B, dan C": "– Equivalency Education Packages A, B, and C",
+  "Program Pendidikan Kesetaraan": "Equivalency Education Programs",
+  "Informasi Pendaftaran Peserta Didik": "Learner Registration Information",
+  "Mengapa Memilih PKBM Kartini?": "Why Choose PKBM Kartini?",
+  "Kegiatan dan Berita PKBM Kartini": "PKBM Kartini Activities and News",
+  "Lokasi dan Kontak PKBM Kartini": "PKBM Kartini Location and Contact",
+
   // Hero.jsx
   "Raih Ijazah Kesetaraan,": "Earn Your Equivalency Diploma,",
   "Lanjutkan Mimpimu": "Continue Your Dream",

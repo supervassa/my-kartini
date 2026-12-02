@@ -33,8 +33,8 @@ const Hero = () => {
           </p>
 
           <h1 className="mt-5 text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
-            {t("Raih Ijazah Kesetaraan,")}{" "}
-            <span className="text-red-400">{t("Lanjutkan Mimpimu")}</span>
+            {t("PKBM Kartini Jember")}{" "}
+            <span className="text-red-400">{t("– Pendidikan Kesetaraan Paket A, B, dan C")}</span>
           </h1>
 
           <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-200/90 sm:text-lg">

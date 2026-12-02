@@ -42,7 +42,7 @@ const RegistrationSteps = () => {
       <div className="container mx-auto px-4 py-14 md:py-20">
         <SectionHeading
           eyebrow={t("Alur Pendaftaran")}
-          title={t("Empat Langkah Menuju Kelas")}
+          title={t("Informasi Pendaftaran Peserta Didik")}
           desc={t("Proses pendaftaran dibuat sesederhana mungkin. Ikuti langkah berikut dan pantau statusnya dari akun Anda.")}
         />
 

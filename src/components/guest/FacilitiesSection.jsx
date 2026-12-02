@@ -30,7 +30,7 @@ const FacilitiesSection = () => {
             invert
             className="mb-8"
             eyebrow={t("Fasilitas")}
-            title={t("Lingkungan Belajar yang Mendukung")}
+            title={t("Mengapa Memilih PKBM Kartini?")}
             desc={t("Kami menyediakan ruang dan sarana belajar yang memadai, agar setiap warga belajar dapat fokus mengejar target pendidikannya.")}
           />
 

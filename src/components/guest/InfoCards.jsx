@@ -58,7 +58,7 @@ const InfoCards = () => {
       <div className="container mx-auto px-4 py-14 md:py-20">
         <SectionHeading
           eyebrow={t("Program")}
-          title={t("Pilih Program Belajar Anda")}
+          title={t("Program Pendidikan Kesetaraan")}
           desc={t("Setiap program dirancang untuk membantu warga belajar memperoleh ijazah kesetaraan atau keterampilan yang siap dipakai.")}
         />
 

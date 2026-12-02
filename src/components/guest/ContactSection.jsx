@@ -15,7 +15,7 @@ const ContactSection = () => {
     >
       <div className="border-l-4 border-red-600 pl-4 mb-8">
         <h2 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">
-          {t("Lokasi & Kontak")}
+          {t("Lokasi dan Kontak PKBM Kartini")}
         </h2>
         <p className="text-gray-600 dark:text-slate-300 mt-1">
           {t("Kunjungi sekretariat PKBM KARTINI atau hubungi kami.")}
