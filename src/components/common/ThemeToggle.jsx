@@ -1,7 +1,7 @@
-import React from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faSun, faDesktop, faMoon } from "@fortawesome/free-solid-svg-icons";
 import { useTheme } from "../../context/ThemeContext";
+import useI18n from "../../i18n/useI18n";
 
 const OPTIONS = [
   { value: "light", icon: faSun, label: "Terang" },
@@ -11,6 +11,7 @@ const OPTIONS = [
 
 const ThemeToggle = () => {
   const { theme, setTheme } = useTheme();
+  const { t } = useI18n();
 
   return (
     <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-full p-1">
@@ -18,7 +19,7 @@ const ThemeToggle = () => {
         <button
           key={opt.value}
           type="button"
-          title={opt.label}
+          title={t(opt.label)}
           onClick={() => setTheme(opt.value)}
           className={`w-7 h-7 flex items-center justify-center rounded-full text-xs transition-all ${
             theme === opt.value

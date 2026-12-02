@@ -6,6 +6,7 @@ import DateField from "../../components/common/DateField";
 import { messageFromEdgeError } from "../../lib/authErrors.js";
 import SelectField from "../../components/common/SelectField";
 import { liveQuery } from "../../lib/db/index.js";
+import useI18n from "../../i18n/useI18n";
 import { formatTanggalPanjang } from "../../utils/tanggal";
 import {
   REGISTRATION_DEADLINE_HOURS,
@@ -36,15 +37,19 @@ const inputCls =
 
 // Pesan saat formulir belum dibuka, sudah ditutup, atau jadwalnya belum diatur.
 const JadwalTutup = ({ status, periode }) => {
+  const { t, lang } = useI18n();
   const rentang = periode
-    ? `${formatTanggalPanjang(periode.opensOn)} s.d. ${formatTanggalPanjang(periode.closesOn)}`
+    ? t("{mulai} s.d. {selesai}", {
+        mulai: formatTanggalPanjang(periode.opensOn, "-", lang),
+        selesai: formatTanggalPanjang(periode.closesOn, "-", lang),
+      })
     : "";
   const judul =
     status === "belum-buka"
-      ? "Pendaftaran belum dibuka"
+      ? t("Pendaftaran belum dibuka")
       : status === "ditutup"
-        ? "Pendaftaran sudah ditutup"
-        : "Jadwal pendaftaran belum ditetapkan";
+        ? t("Pendaftaran sudah ditutup")
+        : t("Jadwal pendaftaran belum ditetapkan");
   return (
     <div className="text-center space-y-3 py-4">
       <div className="mx-auto w-14 h-14 rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center text-2xl font-bold">
@@ -55,17 +60,20 @@ const JadwalTutup = ({ status, periode }) => {
       </h2>
       <p className="text-sm text-gray-600 dark:text-slate-300 max-w-md mx-auto">
         {status === "belum-buka" &&
-          `Formulir pendaftaran dibuka pada periode ${rentang}.`}
+          t("Formulir pendaftaran dibuka pada periode {rentang}.", { rentang })}
         {status === "ditutup" &&
-          `Periode pendaftaran ${rentang} sudah berakhir. Pantau informasi dari PKBM KARTINI untuk jadwal berikutnya.`}
-        {status === "belum-diatur" &&
-          "Silakan cek kembali nanti."}
+          t(
+            "Periode pendaftaran {rentang} sudah berakhir. Pantau informasi dari PKBM KARTINI untuk jadwal berikutnya.",
+            { rentang },
+          )}
+        {status === "belum-diatur" && t("Silakan cek kembali nanti.")}
       </p>
     </div>
   );
 };
 
 const RegistrationPage = () => {
+  const { t, lang } = useI18n();
   const [formData, setFormData] = useState(EMPTY);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -86,10 +94,10 @@ const RegistrationPage = () => {
         },
         onError: () =>
           setPeriodeError(
-            "Jadwal pendaftaran gagal dimuat. Muat ulang halaman ini.",
+            t("Jadwal pendaftaran gagal dimuat. Muat ulang halaman ini."),
           ),
       }),
-    [],
+    [t],
   );
 
   const status =
@@ -108,7 +116,7 @@ const RegistrationPage = () => {
     } catch (err) {
       // Error Edge Function (ada err.code, mis. email-taken) sudah berbahasa Indonesia.
       const msg = messageFromEdgeError(err);
-      setError(err.code ? msg : `Pendaftaran gagal: ${msg}`);
+      setError(err.code ? msg : t("Pendaftaran gagal: {pesan}", { pesan: msg }));
     } finally {
       setSubmitting(false);
     }
@@ -121,12 +129,10 @@ const RegistrationPage = () => {
       <section className="bg-red-600 py-12 md:py-16 border-b border-red-700 text-white">
         <div className="container mx-auto px-4 text-center">
           <h1 className="text-3xl md:text-5xl font-bold mb-4">
-            Pendaftaran Warga Belajar
+            {t("Pendaftaran Warga Belajar")}
           </h1>
           <p className="text-lg text-red-100 max-w-2xl mx-auto">
-            Isi data diri Anda. Setelah mendaftar, Anda akan menerima email
-            untuk membuat password, lalu login untuk menyelesaikan pembayaran
-            pendaftaran.
+            {t("Isi data diri Anda. Setelah mendaftar, Anda akan menerima email untuk membuat password, lalu login untuk menyelesaikan pembayaran pendaftaran.")}
           </p>
         </div>
       </section>
@@ -140,23 +146,23 @@ const RegistrationPage = () => {
                   ✓
                 </div>
                 <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-                  Pendaftaran berhasil dikirim
+                  {t("Pendaftaran berhasil dikirim")}
                 </h2>
                 <p className="text-sm text-gray-600 dark:text-slate-300 max-w-md mx-auto">
-                  Kami telah mengirim email ke{" "}
-                  <span className="font-semibold">{doneEmail}</span> berisi
-                  tautan untuk membuat password. Buat password Anda, lalu login
-                  untuk melihat tagihan dan mengunggah bukti pembayaran.
+                  {t("Kami telah mengirim email ke")}{" "}
+                  <span className="font-semibold">{doneEmail}</span>{" "}
+                  {t("berisi tautan untuk membuat password. Buat password Anda, lalu login untuk melihat tagihan dan mengunggah bukti pembayaran.")}
                 </p>
                 <p className="text-sm font-semibold text-red-600 dark:text-red-400">
-                  Batas waktu pembayaran: {REGISTRATION_DEADLINE_HOURS} jam
-                  sejak sekarang.
+                  {t("Batas waktu pembayaran: {jam} jam sejak sekarang.", {
+                    jam: REGISTRATION_DEADLINE_HOURS,
+                  })}
                 </p>
                 <Link
                   to="/pendaftaran/login"
                   className="inline-block px-6 py-2.5 bg-[#0b1f3d] text-white font-bold rounded-lg hover:bg-blue-900"
                 >
-                  Ke Halaman Login
+                  {t("Ke Halaman Login")}
                 </Link>
               </div>
             ) : periodeError ? (
@@ -165,26 +171,26 @@ const RegistrationPage = () => {
               </p>
             ) : status === null ? (
               <p className="text-center text-sm text-gray-500 dark:text-slate-400">
-                Memuat jadwal pendaftaran…
+                {t("Memuat jadwal pendaftaran…")}
               </p>
             ) : status !== "buka" ? (
               <JadwalTutup status={status} periode={periode} />
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
                 <p className="text-sm text-gray-700 dark:text-slate-200 bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 rounded-lg p-3">
-                  Pendaftaran dibuka sampai{" "}
+                  {t("Pendaftaran dibuka sampai")}{" "}
                   <span className="font-semibold">
-                    {formatTanggalPanjang(periode.closesOn)}
+                    {formatTanggalPanjang(periode.closesOn, "-", lang)}
                   </span>
-                  .
+                  {t(".")}
                 </p>
                 <h2 className="text-xl font-bold text-gray-900 dark:text-white border-b-2 border-gray-100 dark:border-slate-800 pb-2">
-                  Data Diri
+                  {t("Data Diri")}
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="md:col-span-2">
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Nama Lengkap *
+                      {t("Nama Lengkap *")}
                     </label>
                     <input
                       type="text"
@@ -197,7 +203,7 @@ const RegistrationPage = () => {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      NIK *
+                      {t("NIK *")}
                     </label>
                     <input
                       type="text"
@@ -211,7 +217,7 @@ const RegistrationPage = () => {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      NISN (Opsional)
+                      {t("NISN (Opsional)")}
                     </label>
                     <input
                       type="text"
@@ -224,7 +230,7 @@ const RegistrationPage = () => {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Tempat Lahir *
+                      {t("Tempat Lahir *")}
                     </label>
                     <input
                       type="text"
@@ -237,7 +243,7 @@ const RegistrationPage = () => {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Tanggal Lahir *
+                      {t("Tanggal Lahir *")}
                     </label>
                     <DateField
                       name="tanggalLahir"
@@ -251,7 +257,7 @@ const RegistrationPage = () => {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Jenis Kelamin *
+                      {t("Jenis Kelamin *")}
                     </label>
                     <SelectField
                       name="jenisKelamin"
@@ -261,14 +267,14 @@ const RegistrationPage = () => {
                         setFormData((f) => ({ ...f, jenisKelamin: val }))
                       }
                       options={[
-                        { value: "L", label: "Laki-laki" },
-                        { value: "P", label: "Perempuan" },
+                        { value: "L", label: t("Laki-laki") },
+                        { value: "P", label: t("Perempuan") },
                       ]}
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Nomor HP / WhatsApp *
+                      {t("Nomor HP / WhatsApp *")}
                     </label>
                     <input
                       type="tel"
@@ -281,7 +287,7 @@ const RegistrationPage = () => {
                   </div>
                   <div className="md:col-span-2">
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Alamat Lengkap *
+                      {t("Alamat Lengkap *")}
                     </label>
                     <textarea
                       name="alamat"
@@ -294,7 +300,7 @@ const RegistrationPage = () => {
                   </div>
                   <div className="md:col-span-2">
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                      Email Aktif *
+                      {t("Email Aktif *")}
                     </label>
                     <input
                       type="email"
@@ -305,8 +311,7 @@ const RegistrationPage = () => {
                       className={inputCls}
                     />
                     <p className="mt-1 text-xs text-gray-500 dark:text-slate-400">
-                      Email ini menjadi username Anda dan tujuan tautan
-                      pembuatan password.
+                      {t("Email ini menjadi username Anda dan tujuan tautan pembuatan password.")}
                     </p>
                   </div>
                 </div>
@@ -323,7 +328,7 @@ const RegistrationPage = () => {
                     disabled={submitting}
                     className="w-full md:w-auto px-8 py-3 bg-[#0b1f3d] text-white font-bold rounded-lg shadow hover:bg-blue-900 transition-colors disabled:opacity-60"
                   >
-                    {submitting ? "Memproses…" : "Kirim Formulir Pendaftaran"}
+                    {submitting ? t("Memproses…") : t("Kirim Formulir Pendaftaran")}
                   </button>
                 </div>
               </form>

@@ -1,16 +1,32 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faChevronLeft,
   faChevronRight,
   faCalendarDays,
 } from "@fortawesome/free-solid-svg-icons";
+import useI18n from "../../i18n/useI18n";
 
 // Datepicker seragam untuk seluruh aplikasi. Nilai in/out selalu string ISO
 // "YYYY-MM-DD" (sama seperti <input type="date">), atau "" bila kosong.
 // Popover kalender: navigasi bulan, lompat-tahun, sadar mode gelap, aksen merah.
 
 const WEEKDAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS_EN = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 const MONTHS = [
   "Januari",
   "Februari",
@@ -43,10 +59,10 @@ const parseISO = (s) => {
   return { y, m, d };
 };
 
-const fmtDisplay = (s) => {
+const fmtDisplay = (s, months) => {
   const p = parseISO(s);
   if (!p) return "";
-  return `${p.d} ${MONTHS[p.m].slice(0, 3)} ${p.y}`;
+  return `${p.d} ${months[p.m].slice(0, 3)} ${p.y}`;
 };
 
 const DateField = ({
@@ -58,9 +74,12 @@ const DateField = ({
   name,
   min,
   max,
-  placeholder = "Pilih tanggal",
+  placeholder,
   clearable = true,
 }) => {
+  const { t, lang } = useI18n();
+  const months = lang === "en" ? MONTHS_EN : MONTHS;
+  const weekdays = lang === "en" ? WEEKDAYS_EN : WEEKDAYS;
   const wrapRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("days"); // "days" | "years"
@@ -164,7 +183,7 @@ const DateField = ({
               : "text-slate-400"
           }
         >
-          {fmtDisplay(value) || placeholder}
+          {fmtDisplay(value, months) || (placeholder ?? t("Pilih tanggal"))}
         </span>
         <FontAwesomeIcon
           icon={faCalendarDays}
@@ -188,7 +207,7 @@ const DateField = ({
               className="px-2 py-1 rounded-lg text-sm font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               {mode === "days"
-                ? `${MONTHS[view.m]} ${view.y}`
+                ? `${months[view.m]} ${view.y}`
                 : `${years[0]}–${years[years.length - 1]}`}
             </button>
             <button
@@ -203,7 +222,7 @@ const DateField = ({
           {mode === "days" ? (
             <>
               <div className="grid grid-cols-7 mb-1">
-                {WEEKDAYS.map((w) => (
+                {weekdays.map((w) => (
                   <div
                     key={w}
                     className="text-center text-[11px] font-semibold text-slate-400 py-1"
@@ -275,7 +294,7 @@ const DateField = ({
               }}
               className="text-xs font-semibold text-red-600 dark:text-red-400 hover:underline"
             >
-              Hari ini
+              {t("Hari ini")}
             </button>
             {clearable && value && (
               <button
@@ -286,7 +305,7 @@ const DateField = ({
                 }}
                 className="text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
               >
-                Hapus
+                {t("Hapus")}
               </button>
             )}
           </div>

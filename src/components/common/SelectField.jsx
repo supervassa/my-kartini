@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown, faCheck } from "@fortawesome/free-solid-svg-icons";
+import useI18n from "../../i18n/useI18n";
 
 // Dropdown seragam untuk seluruh aplikasi (pengganti <select> bawaan yang
 // popup-nya tak bisa ditema, terutama di mode gelap).
@@ -22,9 +23,10 @@ const SelectField = ({
   required = false,
   name,
   id,
-  placeholder = "Pilih...",
+  placeholder,
   className = "",
 }) => {
+  const { t } = useI18n();
   const opts = options.map(normOpt);
   const wrapRef = useRef(null);
   const listRef = useRef(null);
@@ -122,7 +124,7 @@ const SelectField = ({
               : "text-slate-400 truncate"
           }
         >
-          {selected ? selected.label : placeholder}
+          {selected ? selected.label : (placeholder ?? t("Pilih..."))}
         </span>
         <FontAwesomeIcon
           icon={faChevronDown}

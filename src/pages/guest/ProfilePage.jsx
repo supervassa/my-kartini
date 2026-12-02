@@ -1,225 +1,303 @@
-import React from "react";
-import Navbar from "../../components/guest/Navbar";
-import Footer from "../../components/guest/Footer";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faBook,
+  faBookOpen,
+  faDoorOpen,
+  faGraduationCap,
+  faLaptop,
+  faWifi,
+  faBookmark,
+  faLocationDot,
+  faArrowRight,
+  faChalkboardUser,
+} from "@fortawesome/free-solid-svg-icons";
+import ProfilLayout from "../../components/guest/ProfilLayout";
+import SectionHeading from "../../components/guest/SectionHeading";
+import useJumlahWbAktif from "../../hooks/useJumlahWbAktif";
+import useI18n from "../../i18n/useI18n";
 import { CONTACT_INFO } from "../../config/contactInfo";
 
+const PAKET_STATS = [
+  { paket: "Paket A", setara: "Setara SD" },
+  { paket: "Paket B", setara: "Setara SMP" },
+  { paket: "Paket C", setara: "Setara SMA" },
+];
+
+const PROGRAMS = [
+  {
+    icon: faBook,
+    judul: "Kejar Paket A",
+    desc: "Pendidikan kesetaraan tingkat Sekolah Dasar (SD).",
+  },
+  {
+    icon: faBookOpen,
+    judul: "Kejar Paket B",
+    desc: "Pendidikan kesetaraan tingkat Sekolah Menengah Pertama (SMP).",
+  },
+  {
+    icon: faGraduationCap,
+    judul: "Kejar Paket C",
+    desc: "Pendidikan kesetaraan tingkat Sekolah Menengah Atas (SMA).",
+  },
+  {
+    icon: faLaptop,
+    judul: "Pendidikan Keterampilan",
+    desc: "Pelatihan vokasi seperti komputer, menjahit, dan kewirausahaan.",
+  },
+];
+
+const FACILITIES = [
+  { icon: faDoorOpen, label: "Ruang Kelas Nyaman" },
+  { icon: faLaptop, label: "Laboratorium Komputer" },
+  { icon: faBookmark, label: "Perpustakaan Mini" },
+  { icon: faBook, label: "Ruang Praktik Keterampilan" },
+  { icon: faWifi, label: "Akses Wi-Fi Gratis" },
+];
+
 const ProfilePage = () => {
+  const { t, locale } = useI18n();
+  const { data: jumlah, loading } = useJumlahWbAktif();
+  const total = jumlah
+    ? PAKET_STATS.reduce((sum, p) => sum + (jumlah[p.paket] ?? 0), 0)
+    : null;
+
   return (
-    <div className="font-sans text-gray-800 dark:text-slate-100 bg-gray-50 dark:bg-slate-950 min-h-screen flex flex-col transition-colors">
-      <Navbar />
-
-      {/* Header Halaman */}
-      <section className="bg-[#0b1f3d] py-12 md:py-20 text-white relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-red-600 rounded-full translate-x-1/3 -translate-y-1/3 opacity-80 z-0"></div>
-        <div className="container mx-auto px-4 relative z-10">
-          <h1 className="text-3xl md:text-5xl font-bold mb-4">
-            Profil PKBM KARTINI
-          </h1>
-          <p className="text-lg text-gray-300 max-w-2xl">
-            Mengenal lebih dekat pusat kegiatan belajar masyarakat yang
-            berdedikasi untuk pendidikan non-formal inklusif dan berkualitas.
-          </p>
-        </div>
-      </section>
-
-      {/* Konten Utama */}
-      <main className="container mx-auto px-4 py-12 flex-grow">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
-          {/* Kolom Kiri: Sejarah & Profil */}
-          <div className="md:col-span-2 space-y-12">
-            {/* Profil Lembaga & Sejarah */}
-            <section>
-              <div className="border-l-4 border-red-600 pl-4 mb-6">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-                  Sejarah & Profil Lembaga
-                </h2>
-              </div>
-              <div className="prose max-w-none text-gray-700 dark:text-slate-300 space-y-4">
-                <p>
-                  PKBM KARTINI didirikan dengan semangat untuk memberikan akses
-                  pendidikan yang merata bagi seluruh lapisan masyarakat,
-                  terutama bagi mereka yang putus sekolah atau tidak memiliki
-                  kesempatan mengenyam pendidikan formal.
-                </p>
-                <p>
-                  Sebagai lembaga pendidikan non-formal, kami berkomitmen untuk
-                  menyelenggarakan program pembelajaran yang adaptif, inovatif,
-                  dan relevan dengan kebutuhan dunia kerja serta pengembangan
-                  karakter mandiri.
-                </p>
-              </div>
-            </section>
-
-            {/* Visi dan Misi */}
-            <section>
-              <div className="border-l-4 border-red-600 pl-4 mb-6">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-                  Visi & Misi
-                </h2>
-              </div>
-              <div className="bg-white dark:bg-slate-900 p-6 rounded-xl shadow-sm border border-gray-100 dark:border-slate-800">
-                <h3 className="text-xl font-bold text-red-600 dark:text-red-400 mb-3">
-                  Visi
-                </h3>
-                <p className="text-gray-700 dark:text-slate-300 italic mb-6">
-                  "Mewujudkan masyarakat yang cerdas, terampil, mandiri, dan
-                  berakhlak mulia melalui pendidikan non-formal yang
-                  berkualitas."
-                </p>
-
-                <h3 className="text-xl font-bold text-red-600 dark:text-red-400 mb-3">
-                  Misi
-                </h3>
-                <ul className="list-disc list-inside text-gray-700 dark:text-slate-300 space-y-2">
-                  <li>
-                    Menyelenggarakan pendidikan kesetaraan Paket A, B, dan C
-                    yang bermutu.
-                  </li>
-                  <li>
-                    Mengembangkan program pelatihan keterampilan yang relevan
-                    dengan kebutuhan pasar.
-                  </li>
-                  <li>
-                    Membangun karakter warga belajar yang mandiri dan berjiwa
-                    wirausaha.
-                  </li>
-                  <li>
-                    Menyediakan fasilitas belajar yang memadai dan inklusif.
-                  </li>
-                </ul>
-              </div>
-            </section>
-
-            {/* Program Pendidikan */}
-            <section>
-              <div className="border-l-4 border-red-600 pl-4 mb-6">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-                  Program Pendidikan
-                </h2>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-white dark:bg-slate-900 p-5 rounded-lg shadow-sm border border-gray-100 dark:border-slate-800 border-t-4 border-t-red-600">
-                  <h4 className="font-bold text-lg mb-2">Kejar Paket A</h4>
-                  <p className="text-sm text-gray-600 dark:text-slate-400">
-                    Pendidikan kesetaraan tingkat Sekolah Dasar (SD).
-                  </p>
-                </div>
-                <div className="bg-white dark:bg-slate-900 p-5 rounded-lg shadow-sm border border-gray-100 dark:border-slate-800 border-t-4 border-t-[#0b1f3d] dark:border-t-slate-500">
-                  <h4 className="font-bold text-lg mb-2">Kejar Paket B</h4>
-                  <p className="text-sm text-gray-600 dark:text-slate-400">
-                    Pendidikan kesetaraan tingkat Sekolah Menengah Pertama
-                    (SMP).
-                  </p>
-                </div>
-                <div className="bg-white dark:bg-slate-900 p-5 rounded-lg shadow-sm border border-gray-100 dark:border-slate-800 border-t-4 border-t-red-600">
-                  <h4 className="font-bold text-lg mb-2">Kejar Paket C</h4>
-                  <p className="text-sm text-gray-600 dark:text-slate-400">
-                    Pendidikan kesetaraan tingkat Sekolah Menengah Atas (SMA).
-                  </p>
-                </div>
-                <div className="bg-white dark:bg-slate-900 p-5 rounded-lg shadow-sm border border-gray-100 dark:border-slate-800 border-t-4 border-t-[#0b1f3d] dark:border-t-slate-500">
-                  <h4 className="font-bold text-lg mb-2">
-                    Pendidikan Keterampilan
-                  </h4>
-                  <p className="text-sm text-gray-600 dark:text-slate-400">
-                    Pelatihan vokasi seperti komputer, menjahit, dan
-                    kewirausahaan.
-                  </p>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          {/* Kolom Kanan: Fasilitas, Pengajar, Kontak */}
-          <div className="space-y-8">
-            {/* Fasilitas */}
-            <div className="bg-[#f2efe9] dark:bg-slate-800 p-6 rounded-xl">
-              <h3 className="font-bold text-xl text-[#0b1f3d] dark:text-white mb-4 border-b-2 border-red-600 pb-2">
-                Fasilitas Lembaga
-              </h3>
-              <ul className="space-y-3 text-sm text-gray-700 dark:text-slate-300">
-                <li className="flex items-center space-x-2">
-                  <span className="w-2 h-2 bg-red-600 rounded-full"></span>
-                  <span>Ruang Kelas Nyaman</span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <span className="w-2 h-2 bg-red-600 rounded-full"></span>
-                  <span>Laboratorium Komputer</span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <span className="w-2 h-2 bg-red-600 rounded-full"></span>
-                  <span>Perpustakaan Mini</span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <span className="w-2 h-2 bg-red-600 rounded-full"></span>
-                  <span>Ruang Praktik Keterampilan</span>
-                </li>
-                <li className="flex items-center space-x-2">
-                  <span className="w-2 h-2 bg-red-600 rounded-full"></span>
-                  <span>Akses Wi-Fi Gratis</span>
-                </li>
-              </ul>
-            </div>
-
-            {/* Informasi Pengajar */}
-            <div className="bg-white dark:bg-slate-900 p-6 rounded-xl border border-gray-200 dark:border-slate-800 shadow-sm">
-              <h3 className="font-bold text-xl text-[#0b1f3d] dark:text-white mb-4 border-b-2 border-red-600 pb-2">
-                Tim Pengajar
-              </h3>
-              <p className="text-sm text-gray-600 dark:text-slate-400 mb-4">
-                Didukung oleh tenaga pendidik profesional, bersertifikasi, dan
-                berpengalaman dalam pendidikan kesetaraan.
+    <ProfilLayout
+      title={t("Sejarah Singkat")}
+      desc={t(
+        "Mengenal lebih dekat pusat kegiatan belajar masyarakat yang berdedikasi untuk pendidikan non-formal inklusif dan berkualitas.",
+      )}
+    >
+      <div className="grid gap-12 lg:grid-cols-3">
+        <div className="space-y-14 lg:col-span-2">
+          <section>
+            <SectionHeading
+              eyebrow={t("Latar Belakang")}
+              title={t("Sejarah & Profil Lembaga")}
+              className="mb-6"
+            />
+            <div className="space-y-4 leading-relaxed text-gray-700 dark:text-slate-300">
+              <p>
+                {t(
+                  "PKBM KARTINI didirikan dengan semangat untuk memberikan akses pendidikan yang merata bagi seluruh lapisan masyarakat, terutama bagi mereka yang putus sekolah atau tidak memiliki kesempatan mengenyam pendidikan formal.",
+                )}
               </p>
-              <button className="text-red-600 font-medium text-sm hover:underline">
-                Lihat Daftar Pengajar &rarr;
-              </button>
+              <p>
+                {t(
+                  "Sebagai lembaga pendidikan non-formal, kami berkomitmen untuk menyelenggarakan program pembelajaran yang adaptif, inovatif, dan relevan dengan kebutuhan dunia kerja serta pengembangan karakter mandiri.",
+                )}
+              </p>
             </div>
+          </section>
 
-            {/* Kontak */}
-            <div className="bg-[#0b1f3d] text-white p-6 rounded-xl shadow-md">
-              <h3 className="font-bold text-xl mb-4 border-b-2 border-red-600 pb-2">
-                Hubungi Kami
-              </h3>
-              <div className="space-y-3 text-sm text-gray-300">
-                <p>
-                  <strong className="text-white">Alamat:</strong>
-                  <br />
-                  {CONTACT_INFO.addressLines.map((line) => (
-                    <span key={line} className="block">
-                      {line}
-                    </span>
-                  ))}
-                </p>
-                {CONTACT_INFO.phone && (
-                  <p>
-                    <strong className="text-white">Telepon:</strong>
-                    <br />
-                    {CONTACT_INFO.phone}
+          <section>
+            <SectionHeading
+              eyebrow={t("Dasar Hukum")}
+              title={t("Legalitas Lembaga")}
+              className="mb-6"
+            />
+            <ul className="space-y-4">
+              <li className="flex gap-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-red-50 text-sm font-bold text-red-600 dark:bg-red-500/10 dark:text-red-400">
+                  1
+                </span>
+                <div>
+                  <p className="font-semibold text-slate-900 dark:text-white">
+                    {t("Akta Pendirian Nomor 01")}
                   </p>
-                )}
-                {CONTACT_INFO.email && (
-                  <p>
-                    <strong className="text-white">Email:</strong>
-                    <br />
-                    {CONTACT_INFO.email}
+                  <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    {t(
+                      "Tanggal 08 Januari 2025, dibuat di hadapan Alfian Khunaefi, S.H., M.Kn., Notaris di Jember. Lembaga ini berjalan sejak tahun 2002.",
+                    )}
                   </p>
-                )}
+                </div>
+              </li>
+              <li className="flex gap-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-red-50 text-sm font-bold text-red-600 dark:bg-red-500/10 dark:text-red-400">
+                  2
+                </span>
+                <div>
+                  <p className="font-semibold text-slate-900 dark:text-white">
+                    {t("Izin Satuan Pendidikan Non Formal")}
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    {t(
+                      "Izin perpanjangan “PKBM KARTINI” dari Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu Kabupaten Jember, Nomor 503/A.1/PKBM-P/004/35.09.325/2023, tanggal 31 Juli 2023.",
+                    )}
+                  </p>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <SectionHeading
+              eyebrow={t("Warga Belajar")}
+              title={t("Warga Belajar Aktif Saat Ini")}
+              desc={t(
+                "Jumlah warga belajar yang berstatus aktif untuk setiap paket.",
+              )}
+              className="mb-6"
+            />
+
+            {loading ? (
+              <div className="grid gap-4 sm:grid-cols-3">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="h-36 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800"
+                  />
+                ))}
               </div>
-              <a
-                href={CONTACT_INFO.googleMapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-4 inline-block text-sm font-semibold text-red-400 hover:text-red-300"
-              >
-                Lihat di Google Maps &rarr;
-              </a>
-            </div>
-          </div>
-        </div>
-      </main>
+            ) : !jumlah ? (
+              <p className="rounded-xl bg-white p-5 text-sm text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:ring-slate-800">
+                {t(
+                  "Data belum dapat dimuat. Silakan coba lagi beberapa saat lagi.",
+                )}
+              </p>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  {PAKET_STATS.map((p) => (
+                    <div
+                      key={p.paket}
+                      className="rounded-2xl border-t-4 border-t-red-600 bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800"
+                    >
+                      <p className="text-xs font-bold uppercase tracking-wide text-red-600 dark:text-red-400">
+                        {t(p.setara)}
+                      </p>
+                      <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                        {p.paket}
+                      </p>
+                      <p className="mt-3 text-4xl font-extrabold leading-none text-[#0b1f3d] dark:text-white">
+                        {(jumlah[p.paket] ?? 0).toLocaleString(locale)}
+                      </p>
+                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                        {t("warga belajar aktif")}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
+                  {t("Total")}{" "}
+                  <span className="font-bold text-[#0b1f3d] dark:text-white">
+                    {total.toLocaleString(locale)}
+                  </span>{" "}
+                  {t("warga belajar aktif.")}
+                </p>
+              </>
+            )}
+          </section>
 
-      <Footer />
-    </div>
+          <section>
+            <SectionHeading
+              eyebrow={t("Program")}
+              title={t("Program Pendidikan")}
+              className="mb-6"
+            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              {PROGRAMS.map((p, idx) => (
+                <div
+                  key={p.judul}
+                  className={`flex flex-col rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 border-t-4 ${
+                    idx % 2 === 0
+                      ? "border-t-red-600"
+                      : "border-t-[#0b1f3d] dark:border-t-slate-500"
+                  }`}
+                >
+                  <span className="grid h-11 w-11 place-items-center rounded-xl bg-[#0b1f3d] text-white dark:bg-red-500/15 dark:text-red-400">
+                    <FontAwesomeIcon icon={p.icon} />
+                  </span>
+                  <h3 className="mt-4 text-lg font-bold text-slate-900 dark:text-white">
+                    {t(p.judul)}
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                    {t(p.desc)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        <aside className="space-y-8">
+          <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+            <h3 className="mb-4 border-b-2 border-red-600 pb-2 text-lg font-bold text-[#0b1f3d] dark:text-white">
+              {t("Fasilitas Lembaga")}
+            </h3>
+            <ul className="space-y-3 text-sm text-gray-700 dark:text-slate-300">
+              {FACILITIES.map((f) => (
+                <li key={f.label} className="flex items-center gap-3">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400">
+                    <FontAwesomeIcon icon={f.icon} className="h-3.5 w-3.5" />
+                  </span>
+                  {t(f.label)}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+            <div className="mb-3 flex items-center gap-3">
+              <span className="grid h-9 w-9 place-items-center rounded-lg bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400">
+                <FontAwesomeIcon icon={faChalkboardUser} className="h-4 w-4" />
+              </span>
+              <h3 className="font-bold text-[#0b1f3d] dark:text-white">
+                {t("Tim Pengajar")}
+              </h3>
+            </div>
+            <p className="text-sm leading-relaxed text-gray-600 dark:text-slate-400">
+              {t(
+                "Didukung tenaga pendidik profesional, bersertifikasi, dan berpengalaman dalam pendidikan kesetaraan.",
+              )}
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-[#0b1f3d] p-6 text-white shadow-md">
+            <div className="mb-4 flex items-center gap-3">
+              <span className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 text-red-300">
+                <FontAwesomeIcon icon={faLocationDot} className="h-4 w-4" />
+              </span>
+              <h3 className="font-bold">{t("Hubungi Kami")}</h3>
+            </div>
+            <div className="space-y-3 text-sm text-gray-300">
+              <p>
+                <strong className="text-white">{t("Alamat:")}</strong>
+                <br />
+                {CONTACT_INFO.addressLines.map((line) => (
+                  <span key={line} className="block">
+                    {line}
+                  </span>
+                ))}
+              </p>
+              {CONTACT_INFO.phone && (
+                <p>
+                  <strong className="text-white">{t("Telepon:")}</strong>
+                  <br />
+                  {CONTACT_INFO.phone}
+                </p>
+              )}
+              {CONTACT_INFO.email && (
+                <p>
+                  <strong className="text-white">{t("Email:")}</strong>
+                  <br />
+                  {CONTACT_INFO.email}
+                </p>
+              )}
+            </div>
+            <a
+              href={CONTACT_INFO.googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-red-400 transition hover:text-red-300"
+            >
+              {t("Lihat di Google Maps")}
+              <FontAwesomeIcon icon={faArrowRight} />
+            </a>
+          </div>
+        </aside>
+      </div>
+    </ProfilLayout>
   );
 };
 

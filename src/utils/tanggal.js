@@ -16,6 +16,21 @@ const MONTHS_SHORT = [
   "Des",
 ];
 
+const MONTHS_SHORT_EN = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
 const parts = (iso) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
   return m ? { y: m[1], mo: m[2], d: m[3] } : null;
@@ -28,11 +43,12 @@ export const formatTanggal = (iso, fallback = "-") => {
   return `${p.d}-${p.mo}-${p.y}`;
 };
 
-// "2026-08-30" -> "30 Agu 2026".
-export const formatTanggalPanjang = (iso, fallback = "-") => {
+// "2026-08-30" -> "30 Agu 2026" (ID) atau "30 Aug 2026" (EN).
+export const formatTanggalPanjang = (iso, fallback = "-", lang = "id") => {
   const p = parts(iso);
   if (!p) return iso || fallback;
-  return `${Number(p.d)} ${MONTHS_SHORT[Number(p.mo) - 1]} ${p.y}`;
+  const bulan = lang === "en" ? MONTHS_SHORT_EN : MONTHS_SHORT;
+  return `${Number(p.d)} ${bulan[Number(p.mo) - 1]} ${p.y}`;
 };
 
 // Waktu relatif singkat untuk daftar notifikasi: "baru saja", "5 menit lalu",

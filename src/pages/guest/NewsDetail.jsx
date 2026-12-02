@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { getRow } from "../../lib/db/index.js";
 import {
@@ -8,8 +8,10 @@ import {
 } from "../../utils/newsMedia";
 import Navbar from "../../components/guest/Navbar";
 import Footer from "../../components/guest/Footer";
+import useI18n from "../../i18n/useI18n";
 
 const NewsDetail = () => {
+  const { t, locale } = useI18n();
   const { id } = useParams();
   const [news, setNews] = useState(null);
   const [loadedId, setLoadedId] = useState(null);
@@ -47,33 +49,33 @@ const NewsDetail = () => {
           {/* Breadcrumb */}
           <nav className="mb-8 text-sm text-gray-500 dark:text-slate-400">
             <Link to="/" className="hover:text-red-600 dark:hover:text-red-400">
-              Beranda
+              {t("Beranda")}
             </Link>
             <span className="mx-2">&gt;</span>
             <Link
               to="/berita"
               className="hover:text-red-600 dark:hover:text-red-400"
             >
-              Berita
+              {t("Berita")}
             </Link>
             <span className="mx-2">&gt;</span>
             <span className="text-gray-900 dark:text-slate-200">
-              {news ? news.title : "Detail"}
+              {news ? news.title : t("Detail")}
             </span>
           </nav>
 
           {loading ? (
-            <p className="text-center text-gray-400">Memuat berita...</p>
+            <p className="text-center text-gray-400">{t("Memuat berita...")}</p>
           ) : !news ? (
             <div className="text-center py-16">
               <p className="text-gray-500 dark:text-slate-400 mb-4">
-                Berita tidak ditemukan.
+                {t("Berita tidak ditemukan.")}
               </p>
               <Link
                 to="/berita"
                 className="text-red-600 dark:text-red-400 font-medium hover:underline"
               >
-                Kembali ke Berita
+                {t("Kembali ke Berita")}
               </Link>
             </div>
           ) : (
@@ -81,13 +83,16 @@ const NewsDetail = () => {
               {/* Header Artikel */}
               <header className="mb-10 text-center">
                 <span className="inline-block px-3 py-1 bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-bold rounded-full mb-4">
-                  {news.tipeMedia === "video" ? "VIDEO" : "BERITA"}
+                  {news.tipeMedia === "video" ? t("VIDEO") : t("BERITA")}
                 </span>
                 <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white leading-tight mb-4">
                   {news.title}
                 </h1>
                 <p className="text-sm text-gray-500 dark:text-slate-400">
-                  Dipublikasikan pada {formatNewsDate(news.createdAt)} &middot;{" "}
+                  {t("Dipublikasikan pada {tanggal}", {
+                    tanggal: formatNewsDate(news.createdAt, locale),
+                  })}{" "}
+                  &middot;{" "}
                   {news.author}
                 </p>
               </header>
@@ -125,7 +130,7 @@ const NewsDetail = () => {
                     rel="noreferrer"
                     className="flex items-center justify-center gap-2 w-full py-4 mb-10 rounded-2xl border border-gray-200 dark:border-slate-700 text-red-600 dark:text-red-400 font-semibold hover:bg-red-50 dark:hover:bg-red-500/10"
                   >
-                    Tonton video di sumbernya &#8599;
+                    {t("Tonton video di sumbernya ↗")}
                   </a>
                 )
               ) : imageSrc ? (

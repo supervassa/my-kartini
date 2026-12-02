@@ -154,3 +154,14 @@ export const saveRegistrationPeriod = async ({ opensOn, closesOn }, actor) => {
     closesOn,
   });
 };
+
+// --- 6. BERSIHKAN PENDAFTAR KEDALUWARSA (admin/superadmin) ---
+// Edge Function menghapus calon yang batas bayarnya lewat, beserta akun login-nya.
+// Balasan: { deleted, gagal, sisa } (sisa = true bila masih ada yang perlu dibersihkan).
+export const bersihkanPendaftarKedaluwarsa = () =>
+  invokeEdge("bersihkan-pendaftar", {});
+
+// --- 7. HENTIKAN WAKTU (admin/superadmin) ---
+// Calon yang masih MENUNGGU_PEMBAYARAN langsung dijadikan KEDALUWARSA. Edge Function hentikan-waktu.
+export const hentikanWaktuPendaftar = (registrationId) =>
+  invokeEdge("hentikan-waktu", { registrationId });

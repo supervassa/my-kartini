@@ -1,9 +1,10 @@
-import React from "react";
 import { CONTACT_INFO } from "../../config/contactInfo";
+import useI18n from "../../i18n/useI18n";
 
 // Section Kontak: alamat + tombol Google Maps + peta embed.
 // Dipakai di landing page dan halaman /kontak.
 const ContactSection = () => {
+  const { t } = useI18n();
   const { addressLines, googleMapsUrl, mapEmbedSrc, phone, email } =
     CONTACT_INFO;
 
@@ -14,10 +15,10 @@ const ContactSection = () => {
     >
       <div className="border-l-4 border-red-600 pl-4 mb-8">
         <h2 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">
-          Lokasi &amp; Kontak
+          {t("Lokasi & Kontak")}
         </h2>
         <p className="text-gray-600 dark:text-slate-300 mt-1">
-          Kunjungi sekretariat PKBM KARTINI atau hubungi kami.
+          {t("Kunjungi sekretariat PKBM KARTINI atau hubungi kami.")}
         </p>
       </div>
 
@@ -26,7 +27,7 @@ const ContactSection = () => {
         <div className="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-gray-100 dark:border-slate-700 space-y-5">
           <div>
             <h3 className="font-bold text-lg text-[#0b1f3d] dark:text-white mb-1">
-              Alamat
+              {t("Alamat")}
             </h3>
             <address className="not-italic text-sm text-gray-700 dark:text-slate-300 leading-relaxed">
               {addressLines.map((line) => (
@@ -40,7 +41,7 @@ const ContactSection = () => {
           {phone && (
             <div>
               <h3 className="font-bold text-lg text-[#0b1f3d] dark:text-white mb-1">
-                Telepon
+                {t("Telepon")}
               </h3>
               <a
                 href={`tel:${phone.replace(/[^\d+]/g, "")}`}
@@ -54,7 +55,7 @@ const ContactSection = () => {
           {email && (
             <div>
               <h3 className="font-bold text-lg text-[#0b1f3d] dark:text-white mb-1">
-                Email
+                {t("Email")}
               </h3>
               <a
                 href={`mailto:${email}`}
@@ -71,14 +72,14 @@ const ContactSection = () => {
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-700 transition-colors"
           >
-            Buka di Google Maps &rarr;
+            {t("Buka di Google Maps →")}
           </a>
         </div>
 
         {/* Peta */}
         <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm">
           <iframe
-            title="Peta lokasi PKBM KARTINI"
+            title={t("Peta lokasi PKBM KARTINI")}
             src={mapEmbedSrc}
             className="w-full h-[320px] md:h-[420px]"
             style={{ border: 0 }}

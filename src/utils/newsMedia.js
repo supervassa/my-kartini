@@ -77,11 +77,11 @@ export const getNewsThumbnail = (item) => {
   return null;
 };
 
-export const formatNewsDate = (timestamp) => {
+export const formatNewsDate = (timestamp, locale = "id-ID") => {
   if (!timestamp?.toDate) return "";
   return timestamp
     .toDate()
-    .toLocaleDateString("id-ID", {
+    .toLocaleDateString(locale, {
       day: "numeric",
       month: "long",
       year: "numeric",

@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { liveQuery, listRows } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import DateField from "../../components/common/DateField";
+import Pagination from "../../components/common/Pagination";
 import {
+  bersihkanPendaftarKedaluwarsa,
   formatCountdown,
   getPeriodePendaftaran,
+  hentikanWaktuPendaftar,
   remainingMs,
   saveRegistrationPeriod,
 } from "../../services/registrationServices";
@@ -194,10 +197,15 @@ const PendaftarPage = () => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("Semua");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [detailId, setDetailId] = useState(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [, setTick] = useState(0);
+  const [bersihOpen, setBersihOpen] = useState(false);
+  const [bersihBusy, setBersihBusy] = useState(false);
+  const [bersihHasil, setBersihHasil] = useState("");
 
   useEffect(() => {
     return liveQuery({
@@ -238,6 +246,13 @@ const PendaftarPage = () => {
     [activeRows, filter],
   );
 
+  // Pagination sisi-klien, pola yang sama dengan daftar WB.
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pagedRows = useMemo(() => {
+    const start = (Math.min(page, totalPages) - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, page, pageSize, totalPages]);
+
   // Modal detail selalu dibaca dari data realtime lewat id-nya.
   const detail = detailId ? rows.find((r) => r.id === detailId) || null : null;
 
@@ -258,6 +273,44 @@ const PendaftarPage = () => {
     }
   };
 
+  // Sasaran "bersihkan": sudah kedaluwarsa, atau belum bayar dan batasnya sudah lewat.
+  // Sama dengan aturan di Edge Function bersihkan-pendaftar.
+  const jumlahKedaluwarsa = rows.filter(
+    (r) =>
+      r.status === "KEDALUWARSA" ||
+      (r.status === "MENUNGGU_PEMBAYARAN" && remainingMs(r.deadlineAt) <= 0),
+  ).length;
+
+  const bersihkanSekarang = async () => {
+    setBersihBusy(true);
+    try {
+      const { deleted, gagal, sisa } = await bersihkanPendaftarKedaluwarsa();
+      setBersihHasil(
+        `${deleted} calon dihapus${gagal ? `, ${gagal} gagal` : ""}.${
+          sisa ? " Masih ada sisa, tekan lagi." : ""
+        }`,
+      );
+      setBersihOpen(false);
+    } catch (err) {
+      setBersihHasil(
+        `Gagal membersihkan: ${err.message || "terjadi kesalahan."}`,
+      );
+    } finally {
+      setBersihBusy(false);
+    }
+  };
+
+  // Hentikan waktu: status langsung KEDALUWARSA, hitung mundur berhenti.
+  const hentikanWaktu = (row) => {
+    if (
+      !window.confirm(
+        `Hentikan waktu pembayaran ${row.namaLengkap}? Statusnya langsung menjadi Kedaluwarsa dan calon tidak bisa lagi membayar.`,
+      )
+    )
+      return;
+    run(() => hentikanWaktuPendaftar(row.id));
+  };
+
   const sisaWaktu = (row) => {
     if (
       row.status !== "MENUNGGU_PEMBAYARAN" &&
@@ -270,15 +323,32 @@ const PendaftarPage = () => {
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-          Pendaftar Calon WB
-        </h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          Verifikasi pembayaran, tinjau data, dan aktifkan calon Warga Belajar
-          menjadi WB.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+            Pendaftar Calon WB
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Verifikasi pembayaran, tinjau data, dan aktifkan calon Warga Belajar
+            menjadi WB.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setBersihHasil("");
+            setBersihOpen(true);
+          }}
+          className="px-4 py-2 rounded-lg border border-rose-200 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 text-sm font-bold hover:bg-rose-100 dark:hover:bg-rose-500/20"
+        >
+          Bersihkan Pendaftar
+        </button>
       </div>
+      {bersihHasil && (
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          {bersihHasil}
+        </p>
+      )}
 
       <PeriodePendaftaranCard actor={currentUser} />
 
@@ -286,7 +356,10 @@ const PendaftarPage = () => {
         {FILTERS.map((f) => (
           <button
             key={f}
-            onClick={() => setFilter(f)}
+            onClick={() => {
+              setFilter(f);
+              setPage(1);
+            }}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
               filter === f
                 ? "bg-red-600 text-white border-red-600"
@@ -325,7 +398,7 @@ const PendaftarPage = () => {
                   </td>
                 </tr>
               ) : (
-                filtered.map((p) => (
+                pagedRows.map((p) => (
                   <tr
                     key={p.id}
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/50"
@@ -356,12 +429,23 @@ const PendaftarPage = () => {
                       )}
                     </td>
                     <td className="px-6 py-4">
-                      <button
-                        onClick={() => openDetail(p)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                      >
-                        Detail
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => openDetail(p)}
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        >
+                          Detail
+                        </button>
+                        {p.status === "MENUNGGU_PEMBAYARAN" && (
+                          <button
+                            onClick={() => hentikanWaktu(p)}
+                            disabled={busy}
+                            className="px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-500/40 text-xs font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/10 disabled:opacity-50"
+                          >
+                            Hentikan Waktu
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -369,7 +453,57 @@ const PendaftarPage = () => {
             </tbody>
           </table>
         </div>
+        {!loading && filtered.length > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={(n) => {
+              setPageSize(n);
+              setPage(1);
+            }}
+            labelItem="pendaftar"
+          />
+        )}
       </div>
+
+      {bersihOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              Bersihkan Pendaftar
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Akan dihapus{" "}
+              <span className="font-bold">{jumlahKedaluwarsa}</span> calon yang
+              batas bayarnya sudah lewat, beserta akun login-nya. Calon yang
+              sudah bayar, ditolak, atau sudah menjadi WB tidak ikut dihapus.
+            </p>
+            <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+              Tindakan ini tidak bisa dibatalkan.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBersihOpen(false)}
+                disabled={bersihBusy}
+                className="px-4 py-2 text-sm font-semibold text-slate-600 dark:text-slate-300"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={bersihkanSekarang}
+                disabled={bersihBusy || jumlahKedaluwarsa === 0}
+                className="px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-bold hover:bg-rose-700 disabled:opacity-50"
+              >
+                {bersihBusy ? "Membersihkan…" : "Ya, bersihkan"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {detail && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">

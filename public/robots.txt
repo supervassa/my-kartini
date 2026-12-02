@@ -1,0 +1,11 @@
+User-agent: *
+Disallow: /admin
+Disallow: /superadmin
+Disallow: /wb
+Disallow: /pengajar
+Disallow: /pendaftaran
+Disallow: /login
+Disallow: /reset-password
+Disallow: /unauthorized
+
+Sitemap: https://kartini.sch.id/sitemap.xml

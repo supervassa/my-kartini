@@ -1,36 +1,80 @@
-import React from "react";
 import { Link } from "react-router-dom";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import {
+  faArrowRight,
+  faGraduationCap,
+} from "@fortawesome/free-solid-svg-icons";
 import HeroImage from "../../assets/hero-image.jpeg";
+import useI18n from "../../i18n/useI18n";
 
+const PAKET_LEVELS = [
+  { label: "Paket A", setara: "Setara SD" },
+  { label: "Paket B", setara: "Setara SMP" },
+  { label: "Paket C", setara: "Setara SMA" },
+];
+
+// Hero selalu berlatar navy (tidak ikut tema) agar kontras teks tetap aman di light & dark.
 const Hero = () => {
+  const { t } = useI18n();
+
   return (
-    <section className="relative bg-white dark:bg-slate-900 overflow-hidden py-16 md:py-24 flex-grow transition-colors">
-      <div className="absolute top-0 right-0 md:right-1/4 w-96 h-96 bg-red-600 rounded-full translate-x-1/2 -translate-y-1/4 opacity-90 z-0"></div>
-      <div className="container mx-auto px-4 relative z-10 flex flex-col md:flex-row items-center">
-        {/* Kolom Kiri: Teks */}
-        <div className="md:w-1/2 md:pr-12">
-          <h1 className="text-4xl md:text-5xl font-extrabold text-gray-900 dark:text-white leading-tight mb-4">
-            {/*Pendidikan <span className="text-red-600 dark:text-red-400">Berdaulat.</span>*/}
-          </h1>
-          <p className="text-lg text-gray-600 dark:text-slate-300 mb-8 max-w-lg">
-            Pusat Kegiatan Belajar Masyarakat (PKBM) KARTINI hadir untuk
-            memberikan layanan pendidikan non-formal yang berkualitas, inklusif,
-            dan berorientasi pada kemandirian warga belajar.
+    <section className="relative overflow-hidden bg-[#0b1f3d] text-white">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div className="absolute inset-0 opacity-[0.07] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:22px_22px]" />
+        <div className="absolute -top-32 -right-32 h-96 w-96 rounded-full bg-red-600/30 blur-3xl" />
+        <div className="absolute -bottom-40 -left-24 h-80 w-80 rounded-full bg-sky-400/10 blur-3xl" />
+      </div>
+
+      <div className="container relative mx-auto grid items-center gap-10 px-4 py-14 md:grid-cols-2 md:py-20 lg:py-24">
+        <div>
+          <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-slate-100 ring-1 ring-white/20">
+            <FontAwesomeIcon icon={faGraduationCap} />
+            {t("PKBM KARTINI · Jember")}
           </p>
-          <Link
-            to="/daftar"
-            className="inline-block px-6 py-3 bg-red-600 text-white font-bold rounded-full hover:bg-red-700 shadow-lg transition-transform transform hover:-translate-y-1"
-          >
-            Daftar Sekarang &rarr;
-          </Link>
+
+          <h1 className="mt-5 text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+            {t("Raih Ijazah Kesetaraan,")}{" "}
+            <span className="text-red-400">{t("Lanjutkan Mimpimu")}</span>
+          </h1>
+
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-200/90 sm:text-lg">
+            {t("Pusat Kegiatan Belajar Masyarakat (PKBM) KARTINI menghadirkan layanan pendidikan non-formal yang berkualitas, inklusif, dan berorientasi pada kemandirian warga belajar.")}
+          </p>
+
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Link
+              to="/daftar"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-red-600 px-6 py-3 font-bold text-white shadow-lg shadow-red-900/40 transition hover:-translate-y-0.5 hover:bg-red-500"
+            >
+              {t("Daftar Sekarang")}
+              <FontAwesomeIcon icon={faArrowRight} />
+            </Link>
+            <a
+              href="#program"
+              className="inline-flex items-center justify-center rounded-full border border-white/30 px-6 py-3 font-semibold text-white transition hover:bg-white/10"
+            >
+              {t("Lihat Program")}
+            </a>
+          </div>
+
+          <dl className="mt-10 grid max-w-md grid-cols-3 gap-3">
+            {PAKET_LEVELS.map((p) => (
+              <div
+                key={p.label}
+                className="rounded-xl bg-white/5 px-3 py-3 ring-1 ring-white/10"
+              >
+                <dt className="text-sm font-bold">{t(p.label)}</dt>
+                <dd className="text-xs text-slate-300">{t(p.setara)}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
-        {/* Kolom Kanan: Gambar (Pembungkus div-nya cukup satu saja) */}
-        <div className="md:w-1/2 mt-12 md:mt-0 flex justify-center">
+        <div className="relative">
           <img
             src={HeroImage}
-            alt="Kegiatan Belajar PKBM KARTINI"
-            className="w-full max-w-md h-auto object-contain rounded-2xl shadow-xl"
+            alt={t("Kegiatan belajar warga PKBM KARTINI")}
+            className="aspect-[4/3] w-full rounded-2xl object-cover shadow-2xl ring-1 ring-white/10"
           />
         </div>
       </div>

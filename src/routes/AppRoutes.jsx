@@ -11,6 +11,13 @@ import ProtectedRoute from "./ProtectedRoute";
 // Pages - Guest & Auth
 import LandingPage from "../pages/guest/LandingPage";
 import ProfilePage from "../pages/guest/ProfilePage";
+import ProfilVisiMisiPage from "../pages/guest/ProfilVisiMisiPage";
+import ProfilPimpinanPage from "../pages/guest/ProfilPimpinanPage";
+import ProfilStrukturPage from "../pages/guest/ProfilStrukturPage";
+import SdmPage from "../pages/guest/SdmPage";
+import TenagaPengajarPage from "../pages/guest/ProfilTenagaPengajarPage";
+import KebijakanPrivasiPage from "../pages/guest/KebijakanPrivasiPage";
+import ProfilFilosofiLogoPage from "../pages/guest/ProfilFilosofiLogoPage";
 import ContactPage from "../pages/guest/ContactPage";
 import NewsPage from "../pages/guest/NewsPage";
 import NewsDetail from "../pages/guest/NewsDetail";
@@ -60,6 +67,14 @@ const AppRoutes = () => {
       <Route element={<GuestLayout />}>
         <Route path="/" element={<LandingPage />} />
         <Route path="/profil" element={<ProfilePage />} />
+        <Route path="/profil/visi-misi" element={<ProfilVisiMisiPage />} />
+        <Route path="/profil/pimpinan" element={<ProfilPimpinanPage />} />
+        <Route path="/profil/struktur" element={<ProfilStrukturPage />} />
+        <Route path="/profil/sdm" element={<SdmPage />} />
+        <Route path="/profil/tenaga-pengajar" element={<TenagaPengajarPage />} />
+        <Route path="/profil/filosofi-logo" element={<ProfilFilosofiLogoPage />} />
+        <Route path="/sdm" element={<Navigate to="/profil/sdm" replace />} />
+        <Route path="/kebijakan-privasi" element={<KebijakanPrivasiPage />} />
         <Route path="/kontak" element={<ContactPage />} />
         <Route path="/berita" element={<NewsPage />} />
         <Route path="/berita/:id" element={<NewsDetail />} />

@@ -1,19 +1,29 @@
-import React from "react";
 import Navbar from "../../components/guest/Navbar";
 import Hero from "../../components/guest/Hero";
+import QuickAccess from "../../components/guest/QuickAccess";
 import InfoCards from "../../components/guest/InfoCards";
+import RegistrationSteps from "../../components/guest/RegistrationSteps";
+import FacilitiesSection from "../../components/guest/FacilitiesSection";
 import NewsSection from "../../components/guest/NewsSection";
+import FaqSection from "../../components/guest/FaqSection";
 import ContactSection from "../../components/guest/ContactSection";
 import Footer from "../../components/guest/Footer";
 
+// Urutan section: kenali → akses cepat → program → cara daftar → fasilitas → kabar → tanya jawab → kontak.
 const LandingPage = () => {
   return (
     <div className="font-sans text-gray-800 dark:text-slate-100 bg-gray-50 dark:bg-slate-950 min-h-screen flex flex-col transition-colors">
       <Navbar />
-      <Hero />
-      <InfoCards />
-      <NewsSection />
-      <ContactSection />
+      <main className="flex-grow">
+        <Hero />
+        <QuickAccess />
+        <InfoCards />
+        <RegistrationSteps />
+        <FacilitiesSection />
+        <NewsSection />
+        <FaqSection />
+        <ContactSection />
+      </main>
       <Footer />
     </div>
   );
