@@ -34,5 +34,11 @@ export const CONTACT_INFO = {
       handle: "facebook.com/share/1FpobeHXBu",
       url: "https://www.facebook.com/share/1FpobeHXBu/",
     },
+    {
+      id: "tiktok",
+      label: "TikTok",
+      handle: "@pkbmkartini",
+      url: "https://www.tiktok.com/@pkbmkartini",
+    },
   ],
 };
