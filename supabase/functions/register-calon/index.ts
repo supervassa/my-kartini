@@ -31,6 +31,27 @@ function json(status: number, body: Record<string, unknown>): Response {
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false } };
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+// Cari WB aktif (role wb, status_wb AKTIF) yang punya salah satu nilai ini.
+// Pencocokan `eq` per kolom, bukan filter .or(), supaya isi email tidak bisa mengubah filter.
+async function cariWbAktif(
+  admin: ReturnType<typeof createClient>,
+  pasangan: [string, string][],
+): Promise<boolean> {
+  for (const [kolom, nilai] of pasangan) {
+    if (!nilai) continue;
+    const { data, error } = await admin
+      .from('users')
+      .select('id')
+      .eq('role', 'wb')
+      .eq('status_wb', 'AKTIF')
+      .eq(kolom, nilai)
+      .limit(1);
+    if (error) throw error;
+    if (data && data.length > 0) return true;
+  }
+  return false;
+}
+
 // "2026-12-01" -> "1 Desember 2026" untuk pesan ke calon.
 const tanggalIndonesia = (iso: string): string =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('id-ID', {
@@ -94,6 +115,20 @@ Deno.serve(async (req) => {
     }
     if (status !== 'buka') {
       return json(403, { error: 'pendaftaran-ditutup', message: 'Pendaftaran sedang ditutup.' });
+    }
+
+    // WB yang sudah aktif tidak boleh mendaftar lagi. Dicek lewat NIK atau email
+    // (email akun dan email kontak) terhadap WB dengan status AKTIF.
+    const cocok = await cariWbAktif(admin, [
+      ['nik', nik],
+      ['email', email],
+      ['email_kontak', email],
+    ]);
+    if (cocok) {
+      return json(409, {
+        error: 'wb-aktif',
+        message: 'NIK atau email ini sudah terdaftar sebagai Warga Belajar aktif. Tidak perlu mendaftar lagi.',
+      });
     }
 
     // Password acak sekali pakai. Calon membuat password asli lewat tautan email.
