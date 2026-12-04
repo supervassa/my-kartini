@@ -1,5 +1,5 @@
 import React from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 // Layouts
 import { GuestLayout } from "../layouts/GuestLayout";
@@ -7,6 +7,8 @@ import AdminLayout from "../layouts/AdminLayout";
 
 // Guard
 import ProtectedRoute from "./ProtectedRoute";
+import ExternalRedirect from "./ExternalRedirect";
+import { APP_HOST, resolveHostRedirect } from "../config/siteHosts";
 
 // Pages - Guest & Auth
 import LandingPage from "../pages/guest/LandingPage";
@@ -61,6 +63,29 @@ import CalonWBProfilPage from "../pages/calon/CalonWBProfilPage.jsx";
 import NotificationsPage from "../pages/notifikasi/NotificationsPage.jsx";
 
 const AppRoutes = () => {
+  const location = useLocation();
+  const hostname = window.location.hostname;
+
+  // app.kartini.sch.id: root menjadi halaman login (start_url PWA).
+  // Beranda hanya ada di kartini.sch.id.
+  if (hostname === APP_HOST && location.pathname === "/") {
+    return (
+      <Navigate
+        to={{ pathname: "/login", search: location.search, hash: location.hash }}
+        replace
+      />
+    );
+  }
+
+  // Path milik domain lain (landing <-> app): pindah ke domain tujuan.
+  const externalUrl = resolveHostRedirect({
+    hostname,
+    pathname: location.pathname,
+    search: location.search,
+    hash: location.hash,
+  });
+  if (externalUrl) return <ExternalRedirect url={externalUrl} />;
+
   return (
     <Routes>
       {/* 1. PUBLIC GUEST ROUTES (Membawa Navbar & Footer via GuestLayout) */}

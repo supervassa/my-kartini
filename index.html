@@ -67,7 +67,18 @@
         }
       })();
     </script>
+    <script>
+      // Splash awal hanya tampil di app.kartini.sch.id. Host lain (landing, localhost) tidak menampilkannya.
+      // Kelas dipasang di head, sebelum body dirender, jadi tidak ada kedip.
+      if (location.hostname !== "app.kartini.sch.id") {
+        document.documentElement.classList.add("no-splash");
+      }
+    </script>
     <style>
+      html.no-splash #app-splash {
+        display: none;
+      }
+
       /* Splash awal: tampil sebelum bundel React siap, lalu fade halus. */
       #app-splash {
         position: fixed;

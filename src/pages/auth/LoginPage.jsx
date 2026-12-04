@@ -7,6 +7,7 @@ import { supabase } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import LogoPKBM from "../../assets/logo.png"; // Pastikan path dan file logo benar
 import { CONTACT_INFO } from "../../config/contactInfo";
+import { landingHref } from "../../config/siteHosts";
 
 // Saat true, halaman login ditutup sementara dan menampilkan pesan perbaikan.
 // Ubah ke false untuk membuka kembali login. Sesi yang sudah aktif tidak terpengaruh.
@@ -65,12 +66,12 @@ const LoginMaintenance = () => (
         </p>
 
         <div className="pt-2 flex flex-col sm:flex-row gap-3">
-          <Link
-            to="/"
+          <a
+            href={landingHref("/")}
             className="flex-1 text-center px-5 py-2.5 rounded-lg bg-[#0b1f3d] text-white font-semibold hover:bg-blue-900"
           >
             Kembali ke Beranda
-          </Link>
+          </a>
         </div>
       </div>
     </div>
@@ -480,12 +481,12 @@ const LoginPage = () => {
         <div className="bg-gray-50 dark:bg-slate-800/50 py-4 px-8 border-t border-gray-100 dark:border-slate-800 text-center">
           <p className="text-sm text-gray-600 dark:text-slate-300">
             Kembali ke{" "}
-            <Link
-              to="/"
+            <a
+              href={landingHref("/")}
               className="font-medium text-red-600 dark:text-red-400 hover:text-red-500"
             >
               Beranda
-            </Link>
+            </a>
           </p>
         </div>
       </div>

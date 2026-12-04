@@ -1,6 +1,11 @@
 # Deploy aplikasi (branch migrasi) ke Jetson
 
-Tujuan: aplikasi baru jalan di Jetson pada domain `kartini.sch.id`, tanpa mengganggu layanan yang sudah jalan.
+Tujuan: aplikasi baru jalan di Jetson, tanpa mengganggu layanan yang sudah jalan. Domainnya dipisah:
+
+- `kartini.sch.id`: landing publik (beranda, profil, berita, kontak). Boleh diindeks Google. Tanpa service worker.
+- `app.kartini.sch.id`: PWA (login, admin, warga belajar, pengajar, pendaftaran). Tidak boleh diindeks, dan PWA hanya dipasang di sini.
+
+Keduanya memakai satu build yang sama. Route dipilih dari hostname (lihat `src/config/siteHosts.js`). Path aplikasi yang dibuka di `kartini.sch.id` dialihkan ke `app.kartini.sch.id`, dan sebaliknya.
 
 - Master tetap di Firebase Hosting. Jangan deploy branch `migrasi` ke Firebase.
 - Pakai tunnel **pkbm-kartini**. Tunnel ini khusus untuk kartini dan terpisah dari `sanada-tunnel` (yang melayani `edukasilab.my.id`). Tidak perlu tunnel atau token baru.
@@ -39,7 +44,13 @@ docker run -d --name kartini-web --restart unless-stopped \
 
 - Bind `127.0.0.1`, bukan `0.0.0.0`. Catatan item 3 di dokumen DevOps juga menyarankan ini.
 - Sebelum rilis pertama, container hidup tapi menjawab 404. Itu normal.
-- Setelah `kartini-nginx.conf` berubah, jalankan `docker restart kartini-web`.
+- Setelah `kartini-nginx.conf` berubah, cek dulu lalu restart:
+
+```bash
+tailscale ssh sanada@sanada 'docker exec kartini-web nginx -t && docker restart kartini-web'
+```
+
+- Config sekarang punya dua server block: `kartini.sch.id` dan `app.kartini.sch.id`. Server `app` mengirim `X-Robots-Tag: noindex` dan `robots.txt` yang melarang semua.
 
 ## 2. Tunnel: public hostname (sudah dibuat)
 
@@ -48,18 +59,18 @@ Dashboard Cloudflare → Zero Trust → Networks → Tunnels → klik tunnel **p
 | Hostname | Service |
 | --- | --- |
 | `kartini.sch.id` | `http://localhost:8100` |
+| `app.kartini.sch.id` | `http://localhost:8100` |
 
-Kalau belum ada, klik **Add route** dan isi:
+Kalau belum ada, klik **Add route** dan isi. Lakukan dua kali, sekali untuk `kartini.sch.id` dan sekali untuk `app.kartini.sch.id`:
 
 | Kolom | Isi |
 | --- | --- |
-| Subdomain | (kosong) |
+| Subdomain | (kosong) untuk `kartini.sch.id`, `app` untuk `app.kartini.sch.id` |
 | Domain | `kartini.sch.id` |
 | Path | (kosong) |
-| Service Type | `HTTP` |
-| URL | `localhost:8100` |
+| Service URL | `http://localhost:8100` (pakai `http://`, bukan `https://`, karena nginx di port 8100 hanya HTTP) |
 
-Klik **Save**. DNS record dibuat otomatis. Jangan tambah record A atau AAAA manual. Tidak ada file yang diubah di Jetson.
+Klik **Save**. DNS record dibuat otomatis. Jangan tambah record A atau AAAA manual. Tidak ada file yang diubah di Jetson. Kedua hostname memakai port 8100 yang sama, karena nginx memilih server dari header Host.
 
 Route untuk `edukasilab.my.id` tidak dimasukkan ke tunnel ini. Itu milik `sanada-tunnel`.
 
@@ -68,8 +79,8 @@ Route untuk `edukasilab.my.id` tidak dimasukkan ke tunnel ini. Itu milik `sanada
 Login memakai Supabase Auth. Tanpa langkah ini, tautan reset password dan login Google dari domain baru tidak berfungsi. Langkah ini dilakukan setelah project Supabase production dibuat (lihat "Yang belum ada").
 
 Supabase Dashboard → Authentication → URL Configuration:
-- **Site URL**: `https://kartini.sch.id`
-- **Redirect URLs**: tambahkan `https://kartini.sch.id/login` dan `https://kartini.sch.id/reset-password`. Tautan reset password dan login Google kembali ke salah satu dari dua URL ini.
+- **Site URL**: `https://app.kartini.sch.id`
+- **Redirect URLs**: tambahkan `https://app.kartini.sch.id/login` dan `https://app.kartini.sch.id/reset-password`. Tautan reset password dan login Google kembali ke salah satu dari dua URL ini. Login hanya ada di `app.kartini.sch.id`, jadi URL `kartini.sch.id` tidak perlu.
 
 Login Google juga perlu provider Google diaktifkan di Authentication → Providers, dengan Client ID dan Secret dari Google Cloud Console. Redirect URI di Google Cloud adalah `https://<project-ref>.supabase.co/auth/v1/callback`.
 
@@ -99,7 +110,18 @@ Dari luar (Mac atau data seluler):
 curl -sI https://kartini.sch.id | head -1
 ```
 
-Buka di browser dan cek: halaman utama muncul, sub-halaman seperti `/admin/keuangan` tidak 404, dan login berhasil. Login baru bisa berhasil setelah project Supabase production dibuat.
+Domain app:
+
+```bash
+curl -sI https://app.kartini.sch.id | grep -i x-robots-tag   # harus: noindex, nofollow
+curl -s https://app.kartini.sch.id/robots.txt                 # harus: Disallow: /
+curl -sI https://kartini.sch.id/admin | head -1               # harus 200 (SPA), lalu redirect ke app di browser
+```
+
+Buka di browser dan cek:
+- `https://kartini.sch.id`: beranda muncul. Klik "Masuk" atau "Daftar": pindah ke `app.kartini.sch.id`.
+- `https://app.kartini.sch.id`: langsung ke halaman login. Sub-halaman seperti `/admin/keuangan` tidak 404. Login berhasil setelah project Supabase production dibuat.
+- Tidak ada PWA di `kartini.sch.id`. Pasang PWA dari `app.kartini.sch.id`.
 
 ## Rollback
 
@@ -132,5 +154,5 @@ Log `kartini-web` berasal dari nginx. Log `kartini` berasal dari tunnel.
 ## Yang belum ada
 
 - Project Supabase Cloud: belum dibuat. Setelah dibuat, isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` di `.env` lokal. Service role key tidak pernah masuk frontend.
-- Edge Function (`wb-secret`, `admin-users`, `register-calon`): belum di-deploy. Perlu secrets `WB_SECRET_KEY_V1`, `WB_SECRET_CURRENT_VERSION`, dan `APP_URL` (lihat `migrasi-postgres.md`).
+- Edge Function (`wb-secret`, `admin-users`, `register-calon`): belum di-deploy. Perlu secrets `WB_SECRET_KEY_V1`, `WB_SECRET_CURRENT_VERSION`, `APP_URL`, dan `APP_ORIGIN`. Isi `APP_URL` dan `APP_ORIGIN` dengan `https://app.kartini.sch.id`, karena tautan reset password di email dan CORS mengarah ke app (lihat `migrasi-postgres.md`).
 - Migrasi database: `supabase db push` ke project Supabase, lalu impor data dari Firestore.
