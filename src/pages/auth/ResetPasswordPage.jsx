@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/db/index.js";
 import { messageFromAuthError } from "../../lib/authErrors.js";
+import { MIN_PASSWORD, passwordMemenuhi } from "../../utils/password.js";
+import PasswordChecklist from "../../components/PasswordChecklist.jsx";
 import LogoPKBM from "../../assets/logo.png";
 
 // Halaman tujuan tautan reset password (redirectTo = /reset-password).
 // Tautan membuat sesi pemulihan; halaman ini mengganti password lalu menutup sesi itu,
 // supaya pengguna login ulang dengan password baru.
-const MIN_PASSWORD = 8;
 
 const ResetPasswordPage = () => {
   const navigate = useNavigate();
@@ -31,8 +32,10 @@ const ResetPasswordPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    if (password.length < MIN_PASSWORD) {
-      setError(`Password minimal ${MIN_PASSWORD} karakter.`);
+    if (!passwordMemenuhi(password)) {
+      setError(
+        `Password minimal ${MIN_PASSWORD} karakter dan harus memuat huruf besar, huruf kecil, serta angka.`,
+      );
       return;
     }
     if (password !== confirm) {
@@ -107,6 +110,7 @@ const ResetPasswordPage = () => {
                   className={inputClass}
                   placeholder={`Minimal ${MIN_PASSWORD} karakter`}
                 />
+                <PasswordChecklist password={password} />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
@@ -120,6 +124,11 @@ const ResetPasswordPage = () => {
                   onChange={(e) => setConfirm(e.target.value)}
                   className={inputClass}
                 />
+                {confirm && confirm !== password && (
+                  <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">
+                    Konfirmasi belum sama dengan password baru.
+                  </p>
+                )}
               </div>
               <button
                 type="submit"

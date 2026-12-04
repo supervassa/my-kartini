@@ -23,6 +23,7 @@ import { useAuth } from "../context/AuthContext";
 import { useWBPhoto } from "../hooks/useWBPhoto";
 import LogoPKBM from "../assets/logo.png";
 import ThemeToggle from "../components/common/ThemeToggle";
+import LengkapiProfilModal from "../components/wb/LengkapiProfilModal.jsx";
 import NotificationBell from "../components/common/NotificationBell";
 
 // Avatar WB: foto kalau ada, kalau tidak inisial nama.
@@ -295,6 +296,7 @@ const WBLayout = () => {
             <Outlet />
           </div>
         </main>
+        <LengkapiProfilModal uid={currentUser?.uid} currentUser={currentUser} />
       </div>
 
       {/* Tab bar bawah mengambang (pill) — mobile saja */}

@@ -154,5 +154,5 @@ Log `kartini-web` berasal dari nginx. Log `kartini` berasal dari tunnel.
 ## Yang belum ada
 
 - Project Supabase Cloud: belum dibuat. Setelah dibuat, isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` di `.env` lokal. Service role key tidak pernah masuk frontend.
-- Edge Function (`wb-secret`, `admin-users`, `register-calon`): belum di-deploy. Perlu secrets `WB_SECRET_KEY_V1`, `WB_SECRET_CURRENT_VERSION`, `APP_URL`, dan `APP_ORIGIN`. Isi `APP_URL` dan `APP_ORIGIN` dengan `https://app.kartini.sch.id`, karena tautan reset password di email dan CORS mengarah ke app (lihat `migrasi-postgres.md`).
-- Migrasi database: `supabase db push` ke project Supabase, lalu impor data dari Firestore.
+- Edge Function (`wb-secret`, `admin-users`, `register-calon`, `minta-reset-password`, `ganti-password`): belum di-deploy. Perlu secrets `WB_SECRET_KEY_V1`, `WB_SECRET_CURRENT_VERSION`, `APP_URL`, dan `APP_ORIGIN`. Isi `APP_URL` dan `APP_ORIGIN` dengan `https://app.kartini.sch.id`, karena tautan reset password di email dan CORS mengarah ke app (lihat `migrasi-postgres.md`).
+- Kirim email reset (`minta-reset-password`, `admin-users` aksi `sendResetEmail`): perlu secrets `CF_ACCOUNT_ID`, `CF_API_TOKEN` (token Cloudflare dengan izin Email Sending), dan `MAIL_FROM` (contoh `PKBM KARTINI <no-reply@kartini.sch.id>`, domain harus sudah terdaftar di Cloudflare Email Sending). Tanpa secrets ini, reset dibalas "Pengiriman email belum aktif".- Migrasi database: `supabase db push` ke project Supabase, lalu impor data dari Firestore.

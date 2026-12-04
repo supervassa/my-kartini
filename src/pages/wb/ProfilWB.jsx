@@ -10,6 +10,7 @@ import {
   deleteOwnWBPhoto,
 } from "../../services/wbServices";
 import { readFileField } from "../../services/registrationServices";
+import GantiPasswordForm from "../../components/GantiPasswordForm.jsx";
 
 const todayISO = new Date().toISOString().slice(0, 10);
 
@@ -422,10 +423,7 @@ const ProfilWB = () => {
       </Card>
 
       <Card title="Ganti Password">
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Untuk mengganti atau mengatur ulang password, hubungi admin PKBM
-          KARTINI. Admin dapat membuatkan password baru untuk Anda.
-        </p>
+        <GantiPasswordForm />
       </Card>
     </section>
   );

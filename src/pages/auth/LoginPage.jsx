@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import { messageFromAuthError } from "../../lib/authErrors.js";
-import { supabase } from "../../lib/db/index.js";
+import { invokeEdge } from "../../lib/edge.js";
 import { useAuth } from "../../context/AuthContext";
 import LogoPKBM from "../../assets/logo.png"; // Pastikan path dan file logo benar
 import { CONTACT_INFO } from "../../config/contactInfo";
@@ -110,8 +110,10 @@ const LoginPage = () => {
 
   // State untuk modal lupa password
   const [isResetOpen, setIsResetOpen] = useState(false);
-  const [resetEmail, setResetEmail] = useState("");
+  const [resetTipe, setResetTipe] = useState("wb"); // wb | pengajar
+  const [resetIdentifier, setResetIdentifier] = useState("");
   const [resetStatus, setResetStatus] = useState("");
+  const [resetError, setResetError] = useState("");
   const [resetLoading, setResetLoading] = useState(false);
 
   const navigate = useNavigate();
@@ -208,8 +210,11 @@ const LoginPage = () => {
   };
 
   const openResetModal = () => {
-    setResetEmail(identifier);
+    const dariWb = mode === "wb";
+    setResetTipe(dariWb ? "wb" : "pengajar");
+    setResetIdentifier(dariWb ? nomorInduk : identifier);
     setResetStatus("");
+    setResetError("");
     setIsResetOpen(true);
   };
 
@@ -217,14 +222,18 @@ const LoginPage = () => {
     e.preventDefault();
     setResetLoading(true);
     setResetStatus("");
+    setResetError("");
     try {
-      await supabase.auth.resetPasswordForEmail(resetEmail.trim().toLowerCase(), {
-        redirectTo: `${window.location.origin}/reset-password`,
+      // Isian berisi "@" diperlakukan sebagai email login staf di server.
+      await invokeEdge("minta-reset-password", {
+        tipe: resetTipe,
+        identifier: resetIdentifier.trim().toLowerCase(),
       });
       setResetStatus("success");
-    } catch {
-      // Pesan generik dijaga sama walau email tidak terdaftar, supaya tidak bocorin data akun.
-      setResetStatus("success");
+    } catch (err) {
+      // Akun yang tidak ada tetap dibalas sukses di server. Yang sampai sini adalah
+      // kendala nyata: tanpa email kontak, server belum siap kirim email, dsb.
+      setResetError(err.message || "Permintaan gagal. Coba lagi.");
     } finally {
       setResetLoading(false);
     }
@@ -357,7 +366,15 @@ const LoginPage = () => {
               </form>
 
               <p className="text-center text-sm text-gray-500 dark:text-slate-400">
-                Lupa atau tidak tahu password? Hubungi admin PKBM KARTINI.
+                <button
+                  type="button"
+                  onClick={openResetModal}
+                  className="font-semibold text-red-600 dark:text-red-400 hover:text-red-500"
+                >
+                  Lupa password?
+                </button>
+                <br />
+                Belum punya email kontak? Hubungi admin PKBM KARTINI.
               </p>
             </>
           ) : (
@@ -383,19 +400,13 @@ const LoginPage = () => {
                     <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">
                       Password
                     </label>
-                    {identifier.includes("@") ? (
-                      <button
-                        type="button"
-                        onClick={openResetModal}
-                        className="text-xs font-medium text-red-600 dark:text-red-400 hover:text-red-500"
-                      >
-                        Lupa password?
-                      </button>
-                    ) : (
-                      <span className="text-xs text-gray-500 dark:text-slate-400">
-                        Lupa password? Hubungi admin
-                      </span>
-                    )}
+                    <button
+                      type="button"
+                      onClick={openResetModal}
+                      className="text-xs font-medium text-red-600 dark:text-red-400 hover:text-red-500"
+                    >
+                      Lupa password?
+                    </button>
                   </div>
                   <div className="relative">
                     <input
@@ -501,9 +512,8 @@ const LoginPage = () => {
             {resetStatus === "success" ? (
               <>
                 <p className="text-sm text-gray-600 dark:text-slate-300">
-                  Jika <span className="font-semibold">{resetEmail}</span>{" "}
-                  terdaftar, tautan reset password sudah dikirim ke email
-                  tersebut. Cek juga folder spam.
+                  Jika data akun cocok dan punya email kontak, tautan reset
+                  password sudah dikirim ke email tersebut. Cek juga folder spam.
                 </p>
                 <div className="flex justify-end pt-2">
                   <button
@@ -517,22 +527,52 @@ const LoginPage = () => {
               </>
             ) : (
               <form onSubmit={handleResetPassword} className="space-y-4">
+                <div className="flex gap-1 p-1 rounded-lg bg-gray-100 dark:bg-slate-800">
+                  {[
+                    { id: "wb", label: "Warga Belajar" },
+                    { id: "pengajar", label: "Pengajar" },
+                  ].map((opsi) => (
+                    <button
+                      key={opsi.id}
+                      type="button"
+                      onClick={() => {
+                        setResetTipe(opsi.id);
+                        setResetIdentifier("");
+                        setResetError("");
+                      }}
+                      className={`flex-1 py-1.5 text-sm font-semibold rounded-md transition ${
+                        resetTipe === opsi.id
+                          ? "bg-white dark:bg-slate-700 text-[#0b1f3d] dark:text-white shadow-sm"
+                          : "text-gray-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {opsi.label}
+                    </button>
+                  ))}
+                </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
-                    Email
+                    {resetTipe === "wb" ? "Nomor Induk" : "Username"}
                   </label>
                   <input
                     required
-                    type="email"
-                    value={resetEmail}
-                    onChange={(e) => setResetEmail(e.target.value)}
-                    placeholder="nama@email.com"
+                    type="text"
+                    autoComplete="username"
+                    value={resetIdentifier}
+                    onChange={(e) => setResetIdentifier(e.target.value)}
+                    placeholder={
+                      resetTipe === "wb" ? "9 digit nomor induk" : "username pengajar"
+                    }
                     className="w-full px-4 py-2 border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none transition-all"
                   />
                   <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">
-                    Kami akan mengirim tautan reset password ke email ini.
+                    Tautan reset dikirim ke email kontak di profil Anda. Staf atau
+                    admin: isi dengan email login.
                   </p>
                 </div>
+                {resetError && (
+                  <p className="text-sm text-red-600 dark:text-red-400">{resetError}</p>
+                )}
                 <div className="flex justify-end space-x-2">
                   <button
                     type="button"

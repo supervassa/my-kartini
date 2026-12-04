@@ -1,14 +1,13 @@
 import React, { useState } from "react";
-import { supabase } from "../../lib/db/index.js";
 import { useAuth } from "../../context/AuthContext";
 import { updateOwnContact } from "../../services/wbServices";
+import GantiPasswordForm from "../../components/GantiPasswordForm.jsx";
 
 const ProfilPengajar = () => {
   const { currentUser } = useAuth();
   const [noHp, setNoHp] = useState(currentUser?.noHp || "");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const [resetSent, setResetSent] = useState(false);
   const initial =
     (currentUser?.nama || "").trim().charAt(0).toUpperCase() || "P";
 
@@ -23,18 +22,6 @@ const ProfilPengajar = () => {
       setMessage("Gagal memperbarui: " + err.message);
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleResetPassword = async () => {
-    try {
-      await supabase.auth.resetPasswordForEmail(currentUser.email, {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-    } catch {
-      // pesan generik dijaga sama walau gagal, jangan bocorin status akun
-    } finally {
-      setResetSent(true);
     }
   };
 
@@ -126,33 +113,11 @@ const ProfilPengajar = () => {
         </form>
       </div>
 
-      <div className="bg-white dark:bg-slate-900 rounded-3xl md:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 flex items-center justify-between gap-4">
-        <div>
-          <p className="font-semibold text-slate-800 dark:text-slate-100">
-            Ganti Password
-          </p>
-          {currentUser?.username ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Password login diatur oleh admin PKBM KARTINI. Hubungi admin
-              untuk mengganti password.
-            </p>
-          ) : (
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              {resetSent
-                ? "Tautan reset password sudah dikirim ke email Anda."
-                : "Kami akan kirim tautan reset password ke email Anda."}
-            </p>
-          )}
-        </div>
-        {!currentUser?.username && (
-          <button
-            onClick={handleResetPassword}
-            disabled={resetSent}
-            className="px-4 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 shrink-0"
-          >
-            {resetSent ? "Terkirim" : "Kirim Email Reset"}
-          </button>
-        )}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl md:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
+        <p className="font-semibold text-slate-800 dark:text-slate-100">
+          Ganti Password
+        </p>
+        <GantiPasswordForm />
       </div>
     </section>
   );

@@ -18,6 +18,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 import { encryptWbSecret, generateWbPassword } from '../_shared/wbSecret.ts';
 import { loadKeys } from '../_shared/secretKeys.ts';
+import {
+  kirimTautanReset,
+  kontakReset,
+  MailNotConfiguredError,
+} from '../_shared/resetPassword.ts';
 
 const WB_EMAIL_DOMAIN = 'wb.pkbm-kartini.local'; // sama dengan src/utils/wbLogin.js
 const PAKET = ['Paket A', 'Paket B', 'Paket C'];
@@ -362,17 +367,32 @@ Deno.serve(async (req) => {
         const userId = str(body.userId);
         const { data: target } = await admin
           .from('users')
-          .select('id, role, email')
+          .select('id, role, nama, email, email_kontak')
           .eq('id', userId)
           .maybeSingle();
         if (!target?.email) return json(404, { error: 'user-not-found' });
 
-        const appUrl = Deno.env.get('APP_URL') ?? '';
-        const anon = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, clientOptions);
-        const { error: resetError } = await anon.auth.resetPasswordForEmail(target.email, {
-          redirectTo: `${appUrl}/reset-password`,
-        });
-        if (resetError) return json(500, { error: 'reset-email-failed' });
+        // Email login WB dan pengajar alamat sintetis, jadi tautan dikirim ke email kontak.
+        const kontak = kontakReset(target);
+        if (!kontak) {
+          return json(422, {
+            error: 'email-kontak-kosong',
+            message: 'Akun ini belum punya email kontak. Minta pengguna mengisinya di profil.',
+          });
+        }
+        try {
+          await kirimTautanReset(admin, {
+            authEmail: target.email,
+            toEmail: kontak,
+            nama: target.nama,
+            appUrl: Deno.env.get('APP_URL') ?? '',
+          });
+        } catch (err) {
+          if (err instanceof MailNotConfiguredError) {
+            return json(503, { error: 'mail-not-configured', message: 'Pengiriman email belum aktif.' });
+          }
+          return json(502, { error: 'reset-email-failed', message: 'Email reset gagal dikirim.' });
+        }
 
         await writeAudit('UPDATE', 'MANAJEMEN_' + target.role.toUpperCase(), target.id, target.role, {
           event: 'RESET_PASSWORD',
