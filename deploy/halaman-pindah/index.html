@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Aplikasi mykartini pindah alamat | PKBM KARTINI</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        font-size: 18px;
+        line-height: 1.6;
+        background: #f4f6fa;
+        color: #0b1f3d;
+      }
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 24px 20px 48px;
+      }
+      header {
+        text-align: center;
+        padding: 16px 0 8px;
+      }
+      .kicker {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #b91c1c;
+      }
+      h1 {
+        font-size: 28px;
+        line-height: 1.3;
+        margin: 8px 0 0;
+      }
+      h2 {
+        font-size: 22px;
+        margin: 0 0 12px;
+      }
+      .card {
+        background: #fff;
+        border-radius: 16px;
+        padding: 24px;
+        margin-top: 20px;
+        box-shadow: 0 2px 10px rgba(11, 31, 61, 0.08);
+      }
+      .card p {
+        margin: 0 0 12px;
+      }
+      .alamat {
+        font-size: 22px;
+        font-weight: 700;
+        text-align: center;
+        word-break: break-all;
+        background: #f1f5f9;
+        border-radius: 10px;
+        padding: 12px 14px;
+      }
+      .hitung {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin: 16px 0;
+      }
+      .kotak {
+        background: #0b1f3d;
+        color: #fff;
+        border-radius: 12px;
+        padding: 12px 14px;
+        min-width: 84px;
+        text-align: center;
+      }
+      .kotak b {
+        display: block;
+        font-size: 30px;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+      }
+      .kotak span {
+        font-size: 14px;
+      }
+      .btn {
+        display: block;
+        width: 100%;
+        margin-top: 12px;
+        padding: 18px 16px;
+        border-radius: 14px;
+        background: #b91c1c;
+        color: #fff;
+        text-align: center;
+        font-size: 20px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .btn.secondary {
+        background: #fff;
+        color: #b91c1c;
+        border: 2px solid #b91c1c;
+      }
+      .muted {
+        font-size: 16px;
+        color: #475569;
+      }
+      ol,
+      ul {
+        padding-left: 22px;
+        margin: 0 0 12px;
+      }
+      li {
+        margin-bottom: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="kicker">PKBM KARTINI Jember</p>
+        <h1 id="judul">Aplikasi mykartini sudah pindah alamat</h1>
+      </header>
+
+      <!-- Fase 1: sebelum pemindahan dimulai -->
+      <section class="card" id="fase-1" hidden>
+        <p>
+          Mulai <strong id="mulai-teks"></strong>, aplikasi mykartini
+          <strong>tidak bisa dipakai selama 48 jam</strong> karena proses
+          pemindahan alamat dan data.
+        </p>
+        <p>Mulai dalam:</p>
+        <div class="hitung" id="hitung-mulai">
+          <div class="kotak"><b data-unit="hari">0</b><span>hari</span></div>
+          <div class="kotak"><b data-unit="jam">00</b><span>jam</span></div>
+          <div class="kotak"><b data-unit="menit">00</b><span>menit</span></div>
+          <div class="kotak"><b data-unit="detik">00</b><span>detik</span></div>
+        </div>
+        <p>Setelah dibuka kembali, alamat resminya:</p>
+        <p class="alamat">app.kartini.sch.id</p>
+      </section>
+
+      <!-- Fase 2: sedang dipindahkan -->
+      <section class="card" id="fase-2" hidden>
+        <p>
+          Aplikasi mykartini <strong>belum bisa dipakai</strong> untuk sementara
+          waktu.
+        </p>
+        <p>Dibuka kembali pada <strong id="selesai-teks"></strong>.</p>
+        <p>Dibuka kembali dalam:</p>
+        <div class="hitung" id="hitung-selesai">
+          <div class="kotak"><b data-unit="hari">0</b><span>hari</span></div>
+          <div class="kotak"><b data-unit="jam">00</b><span>jam</span></div>
+          <div class="kotak"><b data-unit="menit">00</b><span>menit</span></div>
+          <div class="kotak"><b data-unit="detik">00</b><span>detik</span></div>
+        </div>
+        <p>Setelah dibuka kembali, gunakan alamat:</p>
+        <p class="alamat">app.kartini.sch.id</p>
+      </section>
+
+      <!-- Fase 3: sudah pindah -->
+      <div id="fase-3">
+        <section class="card">
+          <p>
+            Alamat ini <strong>sudah tidak dipakai</strong> untuk masuk ke aplikasi
+            mykartini.
+          </p>
+          <p>Alamat resmi yang baru:</p>
+          <p class="alamat">app.kartini.sch.id</p>
+          <a class="btn" href="https://app.kartini.sch.id">Buka Aplikasi mykartini</a>
+          <p class="muted" style="margin-top: 12px">
+            Anda tidak akan dibawa ke alamat baru secara otomatis. Tekan tombol di
+            atas bila ingin membuka aplikasi.
+          </p>
+        </section>
+
+        <section class="card">
+          <h2>Cara masuk</h2>
+          <p>
+            Gunakan <strong>username dan password yang sama</strong> seperti
+            sebelumnya.
+          </p>
+        </section>
+
+        <section class="card">
+          <h2>Sudah memasang ikon My Kartini di HP?</h2>
+          <p>
+            Sebaiknya pasang ulang ikon dari alamat baru, supaya tidak membuka
+            alamat lama:
+          </p>
+          <ol>
+            <li>Tekan lama ikon My Kartini yang lama, lalu pilih <strong>Hapus</strong>.</li>
+            <li>Tekan tombol <strong>Buka Aplikasi mykartini</strong> di atas.</li>
+            <li>
+              Pasang ikon baru:
+              <ul>
+                <li>
+                  Android: tekan titik tiga di kanan atas, lalu pilih "Tambahkan ke
+                  layar utama" atau "Instal aplikasi".
+                </li>
+                <li>
+                  iPhone: tekan tombol Bagikan, lalu pilih "Tambahkan ke Layar
+                  Utama".
+                </li>
+              </ul>
+            </li>
+          </ol>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Website informasi PKBM KARTINI</h2>
+        <p>Profil, berita, dan kontak tetap ada di alamat ini:</p>
+        <a class="btn secondary" href="https://kartini.sch.id">Buka Website PKBM KARTINI</a>
+      </section>
+
+      <section class="card">
+        <h2>Ada pertanyaan?</h2>
+        <p>Hubungi kami lewat WhatsApp:</p>
+        <a class="btn secondary" href="https://wa.me/6285198247457">Chat WhatsApp PKBM KARTINI</a>
+        <p class="muted" style="margin-top: 12px">
+          Atau datang langsung ke sekretariat kami: Jl. KH. Abd. Aziz, Gg. Koramil
+          No. 30, Tempurejo, Jember.
+        </p>
+      </section>
+    </main>
+
+    <script>
+      // Jadwal pemindahan, dalam WIB (UTC+7). Ubah di sini jika jadwal berubah.
+      const MULAI = new Date("2026-12-04T22:00:00+07:00");
+      const SELESAI = new Date(MULAI.getTime() + 48 * 60 * 60 * 1000);
+
+      const formatWIB = new Intl.DateTimeFormat("id-ID", {
+        timeZone: "Asia/Jakarta",
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+      const teks = (tanggal) => formatWIB.format(tanggal) + " WIB";
+
+      function hitungSisa(ms) {
+        const total = Math.max(0, Math.floor(ms / 1000));
+        return {
+          hari: Math.floor(total / 86400),
+          jam: String(Math.floor((total % 86400) / 3600)).padStart(2, "0"),
+          menit: String(Math.floor((total % 3600) / 60)).padStart(2, "0"),
+          detik: String(total % 60).padStart(2, "0"),
+        };
+      }
+
+      function isiHitung(id, target) {
+        const sisa = hitungSisa(target - Date.now());
+        const el = document.getElementById(id);
+        el.querySelector('[data-unit="hari"]').textContent = sisa.hari;
+        el.querySelector('[data-unit="jam"]').textContent = sisa.jam;
+        el.querySelector('[data-unit="menit"]').textContent = sisa.menit;
+        el.querySelector('[data-unit="detik"]').textContent = sisa.detik;
+      }
+
+      function fase() {
+        const now = Date.now();
+        if (now < MULAI.getTime()) return 1;
+        if (now < SELESAI.getTime()) return 2;
+        return 3;
+      }
+
+      let faseAktif = null;
+
+      function tampilkanFase() {
+        const f = fase();
+        faseAktif = f;
+        document.getElementById("fase-1").hidden = f !== 1;
+        document.getElementById("fase-2").hidden = f !== 2;
+        document.getElementById("fase-3").hidden = f !== 3;
+        document.getElementById("judul").textContent =
+          f === 1
+            ? "Aplikasi mykartini akan dipindahkan"
+            : f === 2
+              ? "Aplikasi mykartini sedang dipindahkan"
+              : "Aplikasi mykartini sudah pindah alamat";
+        document.getElementById("mulai-teks").textContent = teks(MULAI);
+        document.getElementById("selesai-teks").textContent = teks(SELESAI);
+      }
+
+      function perbarui() {
+        if (fase() !== faseAktif) tampilkanFase();
+        if (faseAktif === 1) isiHitung("hitung-mulai", MULAI.getTime());
+        if (faseAktif === 2) isiHitung("hitung-selesai", SELESAI.getTime());
+      }
+
+      tampilkanFase();
+      perbarui();
+      setInterval(perbarui, 1000);
+
+      // Membersihkan service worker lama (PWA versi sebelumnya) jika masih terpasang
+      // di browser ini. Halaman ini tidak mengalihkan pengguna ke mana pun.
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (reg) {
+            reg.unregister();
+          });
+        });
+      }
+    </script>
+  </body>
+</html>
