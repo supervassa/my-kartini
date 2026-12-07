@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faBook,
@@ -26,21 +28,25 @@ const PAKET_STATS = [
 const PROGRAMS = [
   {
     icon: faBook,
+    id: "kejar-paket-a",
     judul: "Kejar Paket A",
     desc: "Pendidikan kesetaraan tingkat Sekolah Dasar (SD).",
   },
   {
     icon: faBookOpen,
+    id: "kejar-paket-b",
     judul: "Kejar Paket B",
     desc: "Pendidikan kesetaraan tingkat Sekolah Menengah Pertama (SMP).",
   },
   {
     icon: faGraduationCap,
+    id: "kejar-paket-c",
     judul: "Kejar Paket C",
     desc: "Pendidikan kesetaraan tingkat Sekolah Menengah Atas (SMA).",
   },
   {
     icon: faLaptop,
+    id: "pendidikan-keterampilan",
     judul: "Pendidikan Keterampilan",
     desc: "Pelatihan vokasi seperti komputer, menjahit, dan kewirausahaan.",
   },
@@ -56,6 +62,14 @@ const FACILITIES = [
 
 const ProfilePage = () => {
   const { t, locale } = useI18n();
+  const location = useLocation();
+  // Menu Program di navbar mengarah ke anchor, mis. /profil#kejar-paket-a. Geser ke kartu itu.
+  useEffect(() => {
+    if (!location.hash) return;
+    document
+      .getElementById(location.hash.slice(1))
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [location.hash]);
   const { data: jumlah, loading } = useJumlahWbAktif();
   const total = jumlah
     ? PAKET_STATS.reduce((sum, p) => sum + (jumlah[p.paket] ?? 0), 0)
@@ -199,7 +213,8 @@ const ProfilePage = () => {
               {PROGRAMS.map((p, idx) => (
                 <div
                   key={p.judul}
-                  className={`flex flex-col rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 border-t-4 ${
+                  id={p.id}
+                  className={`scroll-mt-24 flex flex-col rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 border-t-4 ${
                     idx % 2 === 0
                       ? "border-t-red-600"
                       : "border-t-[#0b1f3d] dark:border-t-slate-500"

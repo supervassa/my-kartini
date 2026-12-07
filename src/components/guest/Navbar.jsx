@@ -24,6 +24,15 @@ const NAV_LINKS = [
       { to: "/profil/filosofi-logo", label: "Filosofi Logo" },
     ],
   },
+  {
+    label: "Program",
+    children: [
+      { to: "/profil#kejar-paket-a", label: "Kejar Paket A (setara SD)" },
+      { to: "/profil#kejar-paket-b", label: "Kejar Paket B (setara SMP)" },
+      { to: "/profil#kejar-paket-c", label: "Kejar Paket C (setara SMA)" },
+      { to: "/profil#pendidikan-keterampilan", label: "Pendidikan Keterampilan" },
+    ],
+  },
   { to: "/berita", label: "Berita" },
   { to: "/kontak", label: "Kontak" },
 ];
@@ -110,10 +119,11 @@ const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  // Grup Profil di menu mobile terbuka otomatis bila sedang berada di halaman profil.
-  const [mobileProfilOpen, setMobileProfilOpen] = useState(() =>
-    location.pathname.startsWith("/profil"),
-  );
+  // Grup dropdown di menu mobile dibuka/ditutup sendiri-sendiri (Profil, Program).
+  // Grup Profil terbuka otomatis bila sedang berada di halaman profil.
+  const [mobileGroupOpen, setMobileGroupOpen] = useState(() => ({
+    Profil: location.pathname.startsWith("/profil"),
+  }));
 
   // `exact` dipakai untuk sub-menu agar "/profil" tidak ikut aktif di "/profil/visi-misi".
   const isActive = (path, exact = false) =>
@@ -152,7 +162,7 @@ const Navbar = () => {
               <NavDropdown
                 key={link.label}
                 item={link}
-                active={location.pathname.startsWith(link.basePath)}
+                active={!!link.basePath && location.pathname.startsWith(link.basePath)}
                 isActive={isActive}
               />
             ) : (
@@ -258,10 +268,15 @@ const Navbar = () => {
                 <div key={link.label}>
                   <button
                     type="button"
-                    onClick={() => setMobileProfilOpen((v) => !v)}
-                    aria-expanded={mobileProfilOpen}
+                    onClick={() =>
+                      setMobileGroupOpen((v) => ({
+                        ...v,
+                        [link.label]: !v[link.label],
+                      }))
+                    }
+                    aria-expanded={!!mobileGroupOpen[link.label]}
                     className={`flex w-full items-center justify-between py-2.5 text-sm font-medium ${
-                      location.pathname.startsWith(link.basePath)
+                      link.basePath && location.pathname.startsWith(link.basePath)
                         ? "text-red-600 dark:text-red-400 font-semibold"
                         : "text-gray-700 dark:text-slate-300"
                     }`}
@@ -270,11 +285,11 @@ const Navbar = () => {
                     <FontAwesomeIcon
                       icon={faChevronDown}
                       className={`h-3 w-3 transition-transform ${
-                        mobileProfilOpen ? "rotate-180" : ""
+                        mobileGroupOpen[link.label] ? "rotate-180" : ""
                       }`}
                     />
                   </button>
-                  {mobileProfilOpen && (
+                  {mobileGroupOpen[link.label] && (
                     <div className="mb-1 ml-3 flex flex-col border-l border-gray-200 pl-3 dark:border-slate-700">
                       {link.children.map((child) => (
                         <Link
