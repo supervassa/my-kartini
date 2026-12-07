@@ -191,20 +191,24 @@ const JadwalPengajar = () => {
         wb.paket === item.paket && normalizeWBStatus(wb.status) === "AKTIF",
     );
 
-  // Modal kehadiran: denah kursi berisi semua WB paket, diurutkan nama.
+  // Modal kehadiran: denah kursi berisi semua WB paket. Yang sudah presensi di depan,
+  // sisanya menyusul; di dalam tiap kelompok diurutkan nama. Urutan ikut berubah otomatis
+  // saat WB baru presensi (checkedInIds ikut liveQuery).
   // Hadir hanya dihitung kalau checkedInIds memang milik sesi yang sedang dibuka.
   const sesiDetail = detailItem ? sessionFor(detailItem.id) : null;
-  const rosterDetail = detailItem
-    ? [...rosterFor(detailItem)].sort((a, b) =>
-        (a.nama || "").localeCompare(b.nama || "", "id", {
-          sensitivity: "base",
-        }),
-      )
-    : [];
   const sudahHadir = (wb) =>
     !!sesiDetail &&
     checkedInSessionId === sesiDetail.id &&
     checkedInIds.has(wb.id);
+  const rosterDetail = detailItem
+    ? [...rosterFor(detailItem)].sort(
+        (a, b) =>
+          Number(sudahHadir(b)) - Number(sudahHadir(a)) ||
+          (a.nama || "").localeCompare(b.nama || "", "id", {
+            sensitivity: "base",
+          }),
+      )
+    : [];
   const jumlahHadir = rosterDetail.filter(sudahHadir).length;
 
   // Tombol kehadiran dibuat seperti tombol penuh (bukan teks biasa) supaya jelas bisa di-tap.
