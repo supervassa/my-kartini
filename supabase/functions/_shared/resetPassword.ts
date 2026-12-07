@@ -1,11 +1,12 @@
 // Tautan reset password untuk WB, pengajar, dan staf.
 //
 // Alur: Supabase Auth membuat tautan (generateLink, tanpa mengirim email), lalu tautan
-// dikirim lewat Cloudflare Email Sending ke email kontak. Tidak memakai resetPasswordForEmail:
+// dikirim lewat Brevo (API email transaksional) ke email kontak. Tidak memakai resetPasswordForEmail:
 // email login WB dan pengajar alamat sintetis (*.local) yang tidak bisa menerima email,
 // jadi tautan harus dikirim ke email kontak yang diisi pengguna.
 //
-// Secrets: CF_ACCOUNT_ID, CF_API_TOKEN, MAIL_FROM (contoh: "PKBM KARTINI <no-reply@kartini.sch.id>").
+// Secrets: BREVO_API_KEY, MAIL_FROM (format "Nama <email>"; email harus pengirim yang sudah
+// diverifikasi di Brevo, contoh "PKBM KARTINI <nama@contoh.com>").
 
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
 
@@ -39,34 +40,52 @@ const escapeHtml = (teks: string): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
+// "PKBM KARTINI <nama@contoh.com>" -> { name, email }. Format tanpa nama juga diterima.
+function parseFrom(from: string): { name: string; email: string } | null {
+  const cocok = /^\s*(.*?)\s*<([^<>\s]+@[^<>\s]+)>\s*$/.exec(from);
+  if (cocok) return { name: cocok[1] || 'PKBM KARTINI', email: cocok[2] };
+  const polos = from.trim();
+  if (/^[^\s@]+@[^\s@]+$/.test(polos)) return { name: 'PKBM KARTINI', email: polos };
+  return null;
+}
+
 export async function kirimEmail(opts: {
   to: string;
   subject: string;
   html: string;
   text: string;
 }): Promise<void> {
-  const accountId = Deno.env.get('CF_ACCOUNT_ID');
-  const token = Deno.env.get('CF_API_TOKEN');
+  const apiKey = Deno.env.get('BREVO_API_KEY');
   const from = Deno.env.get('MAIL_FROM');
-  if (!accountId || !token || !from) throw new MailNotConfiguredError('mail-secrets-missing');
+  if (!apiKey || !from) throw new MailNotConfiguredError('mail-secrets-missing');
+  const pengirim = parseFrom(from);
+  if (!pengirim) throw new MailNotConfiguredError('mail-from-invalid');
 
-  const res = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${accountId}/email/sending/send`,
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: opts.to, subject: opts.subject, html: opts.html, text: opts.text }),
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': apiKey,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
     },
-  );
-  let data: { success?: boolean } | null = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
-  if (!res.ok || data?.success === false) {
-    // Jangan catat alamat tujuan atau isi email. Cukup status HTTP.
-    throw new Error(`cloudflare-mail ${res.status}`);
+    body: JSON.stringify({
+      sender: pengirim,
+      to: [{ email: opts.to }],
+      subject: opts.subject,
+      htmlContent: opts.html,
+      textContent: opts.text,
+    }),
+  });
+  if (!res.ok) {
+    // Catat status HTTP dan kode error Brevo saja. Alamat tujuan dan isi email tidak dicatat.
+    let kode = '-';
+    try {
+      const data = (await res.json()) as { code?: string };
+      kode = data.code ?? '-';
+    } catch {
+      kode = '-';
+    }
+    throw new Error(`brevo-mail status ${res.status} kode ${kode}`);
   }
 }
 
@@ -80,7 +99,7 @@ export async function kirimTautanReset(
     options: { redirectTo: `${opts.appUrl}/reset-password` },
   });
   const link = data?.properties?.action_link;
-  if (error || !link) throw new Error('generate-link-failed');
+  if (error || !link) throw new Error(`generate-link-failed: ${error?.message ?? 'tanpa tautan'}`);
 
   const nama = escapeHtml(opts.nama || 'Pengguna');
   const linkAman = escapeHtml(link);

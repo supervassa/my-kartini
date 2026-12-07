@@ -4,7 +4,7 @@
 // Untuk akun yang tidak ada atau nonaktif, balasannya sama dengan yang berhasil (tidak membocorkan akun).
 //
 // Secrets: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, APP_URL, APP_ORIGIN (opsional),
-//          CF_ACCOUNT_ID, CF_API_TOKEN, MAIL_FROM
+//          BREVO_API_KEY, MAIL_FROM
 // Deploy: supabase functions deploy minta-reset-password --no-verify-jwt
 
 import { createClient } from 'npm:@supabase/supabase-js@2.119.0';
@@ -109,7 +109,8 @@ Deno.serve(async (req) => {
         message: 'Pengiriman email belum aktif. Hubungi admin PKBM KARTINI.',
       });
     }
-    console.error('minta-reset-password error:', (err as Error).name);
+    // Pesan error sudah bebas data pribadi (lihat _shared/resetPassword.ts).
+    console.error('minta-reset-password error:', (err as Error).name, (err as Error).message);
     return json(502, {
       error: 'reset-email-failed',
       message: 'Email reset gagal dikirim. Coba lagi beberapa saat lagi.',
