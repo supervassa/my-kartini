@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -19,6 +19,7 @@ import { useAuth } from "../context/AuthContext";
 import LogoPKBM from "../assets/logo.png";
 import ThemeToggle from "../components/common/ThemeToggle";
 import NotificationBell from "../components/common/NotificationBell";
+import { idMenu } from "../utils/tour";
 
 // Tab bawah mobile: Beranda, Notifikasi, [Jadwal Mengajar di tengah], Profil, Lainnya.
 const TAB_KIRI = [
@@ -70,6 +71,7 @@ export const PengajarLayout = () => {
     <Link
       key={item.path}
       to={item.path}
+      data-tour={idMenu(item.path)}
       title={collapsed ? item.label : undefined}
       className={`flex items-center ${collapsed ? "justify-center" : "space-x-3"} px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
         isActive(item.path)
@@ -82,23 +84,23 @@ export const PengajarLayout = () => {
     </Link>
   );
 
-  // Ikon saja (gaya pill); item aktif diberi warna dan titik di bawah.
+  // Tab bawah dengan label: ikon saja sulit dipahami, jadi setiap tab diberi nama.
   const renderTab = (item) => {
     const active = isActive(item.path);
     return (
       <Link
         key={item.path}
         to={item.path}
-        aria-label={item.label}
         aria-current={active ? "page" : undefined}
+        data-tour={idMenu(item.path)}
         className={`app-press flex flex-col items-center justify-center gap-1 h-full ${
-          active ? "text-red-600 dark:text-red-400" : "text-slate-400 dark:text-slate-500"
+          active ? "text-red-600 dark:text-red-400" : "text-slate-500 dark:text-slate-400"
         }`}
       >
         <FontAwesomeIcon icon={item.icon} className="w-5 h-5" />
-        <span
-          className={`h-1 w-1 rounded-full ${active ? "bg-red-600 dark:bg-red-400" : "bg-transparent"}`}
-        />
+        <span className={`text-[11px] leading-none ${active ? "font-bold" : "font-medium"}`}>
+          {item.label}
+        </span>
       </Link>
     );
   };
@@ -257,7 +259,7 @@ export const PengajarLayout = () => {
         aria-label="Menu utama"
         className="md:hidden fixed inset-x-4 bottom-[calc(0.75rem_+_env(safe-area-inset-bottom))] z-30 rounded-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-[0_12px_30px_-8px_rgba(15,23,42,0.28)] ring-1 ring-slate-200/70 dark:ring-slate-800 transition-colors"
       >
-        <div className="grid grid-cols-5 h-16 px-2">
+        <div className="grid grid-cols-5 h-[4.5rem] px-2">
           {TAB_KIRI.map(renderTab)}
 
           {/* Tombol utama: Jadwal Mengajar (hitam, menonjol dari pill) */}
@@ -265,14 +267,24 @@ export const PengajarLayout = () => {
             to={TAB_UTAMA.path}
             aria-label={TAB_UTAMA.label}
             aria-current={isActive(TAB_UTAMA.path) ? "page" : undefined}
-            className="app-press flex items-center justify-center h-full"
+            data-tour={idMenu(TAB_UTAMA.path)}
+            className="app-press flex flex-col items-center justify-end h-full pb-1.5 gap-1"
           >
             <span
-              className={`-mt-8 w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg shadow-slate-900/30 ring-4 ring-slate-50 dark:ring-slate-950 bg-slate-900 dark:bg-white dark:text-slate-900 ${
+              className={`-mt-5 w-12 h-12 rounded-full flex items-center justify-center text-white shadow-lg shadow-slate-900/30 ring-4 ring-slate-50 dark:ring-slate-950 bg-slate-900 dark:bg-white dark:text-slate-900 ${
                 isActive(TAB_UTAMA.path) ? "scale-105" : ""
               } transition-transform`}
             >
-              <FontAwesomeIcon icon={TAB_UTAMA.icon} className="w-5 h-5" />
+              <FontAwesomeIcon icon={TAB_UTAMA.icon} className="w-4 h-4" />
+            </span>
+            <span
+              className={`text-[11px] leading-none ${
+                isActive(TAB_UTAMA.path)
+                  ? "font-bold text-red-600 dark:text-red-400"
+                  : "font-medium text-slate-500 dark:text-slate-400"
+              }`}
+            >
+              Jadwal
             </span>
           </Link>
 
@@ -284,14 +296,15 @@ export const PengajarLayout = () => {
             aria-label="Menu lainnya"
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
+            data-tour="nav-lainnya"
             className={`app-press flex flex-col items-center justify-center gap-1 h-full ${
               sheetOpen
                 ? "text-red-600 dark:text-red-400"
-                : "text-slate-400 dark:text-slate-500"
+                : "text-slate-500 dark:text-slate-400"
             }`}
           >
             <FontAwesomeIcon icon={faEllipsis} className="w-5 h-5" />
-            <span className="h-1 w-1 rounded-full bg-transparent" />
+            <span className="text-[11px] leading-none font-medium">Lainnya</span>
           </button>
         </div>
       </nav>
