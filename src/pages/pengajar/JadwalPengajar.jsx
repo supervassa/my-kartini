@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faCalendarDays,
+  faChevronRight,
   faCircleCheck,
   faClock,
   faPlay,
@@ -189,6 +190,42 @@ const JadwalPengajar = () => {
         wb.paket === item.paket && normalizeWBStatus(wb.status) === "AKTIF",
     );
 
+  // Modal kehadiran: denah kursi berisi semua WB paket, diurutkan nama.
+  // Hadir hanya dihitung kalau checkedInIds memang milik sesi yang sedang dibuka.
+  const sesiDetail = detailItem ? sessionFor(detailItem.id) : null;
+  const rosterDetail = detailItem
+    ? [...rosterFor(detailItem)].sort((a, b) =>
+        (a.nama || "").localeCompare(b.nama || "", "id", {
+          sensitivity: "base",
+        }),
+      )
+    : [];
+  const sudahHadir = (wb) =>
+    !!sesiDetail &&
+    checkedInSessionId === sesiDetail.id &&
+    checkedInIds.has(wb.id);
+  const jumlahHadir = rosterDetail.filter(sudahHadir).length;
+
+  // Tombol kehadiran dibuat seperti tombol penuh (bukan teks biasa) supaya jelas bisa di-tap.
+  const renderRosterButton = (item) => (
+    <button
+      type="button"
+      onClick={() => setDetailItem(item)}
+      className="mt-2.5 w-full flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-2.5 text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-red-300 hover:bg-red-50 hover:text-red-600 dark:hover:border-red-500/40 dark:hover:bg-red-500/10 dark:hover:text-red-400 transition-colors"
+    >
+      <span className="flex items-center gap-2">
+        <FontAwesomeIcon icon={faUsers} className="w-3.5 h-3.5" />
+        Lihat kehadiran WB
+      </span>
+      <span className="flex items-center gap-2">
+        <span className="rounded-full bg-white dark:bg-slate-700 px-2 py-0.5 text-[11px] text-slate-700 dark:text-slate-100 shadow-sm tabular-nums">
+          {rosterFor(item).length} WB
+        </span>
+        <FontAwesomeIcon icon={faChevronRight} className="w-3 h-3 text-slate-400" />
+      </span>
+    </button>
+  );
+
   const remainingSeconds = (session) => {
     if (session.stoppedAt) return 0;
     const startedMs =
@@ -327,14 +364,7 @@ const JadwalPengajar = () => {
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {item.jamMulai} - {item.jamSelesai} · {item.paket}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setDetailItem(item)}
-                        className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400"
-                      >
-                        <FontAwesomeIcon icon={faUsers} className="w-3 h-3" />
-                        {rosterFor(item).length} WB · Detail
-                      </button>
+                      {renderRosterButton(item)}
                       {renderAction(item)}
                     </div>
                   ))}
@@ -398,14 +428,7 @@ const JadwalPengajar = () => {
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDetailItem(item)}
-                  className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400"
-                >
-                  <FontAwesomeIcon icon={faUsers} className="w-3 h-3" />
-                  {rosterFor(item).length} WB · Detail
-                </button>
+                {renderRosterButton(item)}
                 {renderAction(item)}
               </article>
             ))}
@@ -424,8 +447,9 @@ const JadwalPengajar = () => {
       )}
 
       {detailItem && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-xl max-h-[85vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-end md:items-center justify-center p-4">
+          {/* Mobile: panel naik di atas tab bawah (mb-20) supaya tidak tertutup menu. */}
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl max-h-[70vh] md:max-h-[85vh] overflow-y-auto mb-20 md:mb-0">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
                 {detailItem.namaMapel}
@@ -436,13 +460,32 @@ const JadwalPengajar = () => {
               </p>
             </div>
 
-            <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2.5 text-center">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                  Hadir
+                </p>
+                <p className="text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                  {jumlahHadir}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2.5 text-center">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  Tidak hadir
+                </p>
+                <p className="text-2xl font-bold tabular-nums text-slate-700 dark:text-slate-200">
+                  {rosterDetail.length - jumlahHadir}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
               <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />{" "}
+                <span className="h-3 w-3 rounded-sm bg-emerald-500" />
                 Sudah presensi
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-600" />{" "}
+                <span className="h-3 w-3 rounded-sm bg-slate-300 dark:bg-slate-600" />
                 Belum presensi
               </span>
             </div>
@@ -454,34 +497,37 @@ const JadwalPengajar = () => {
               </p>
             )}
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-100 dark:border-slate-800 rounded-xl overflow-hidden">
-              {rosterFor(detailItem).length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-slate-400">
-                  Belum ada WB aktif di paket ini.
-                </p>
-              ) : (
-                rosterFor(detailItem).map((wb) => {
-                  const currentSession = sessionFor(detailItem.id);
-                  const isCheckedIn =
-                    !!currentSession &&
-                    checkedInSessionId === currentSession.id &&
-                    checkedInIds.has(wb.id);
-                  return (
-                    <div
-                      key={wb.id}
-                      className="flex items-center gap-3 px-4 py-2.5"
-                    >
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${isCheckedIn ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`}
-                      />
-                      <span className="text-sm text-slate-700 dark:text-slate-200">
-                        {wb.nama}
-                      </span>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+            {rosterDetail.length === 0 ? (
+              <p className="rounded-xl border border-slate-100 dark:border-slate-800 px-4 py-6 text-center text-sm text-slate-400">
+                Belum ada WB aktif di paket ini.
+              </p>
+            ) : (
+              <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-800 p-3">
+                <div className="mx-auto mb-3 w-2/3 rounded-b-xl bg-slate-200 dark:bg-slate-700 py-1 text-center text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-300">
+                  Depan kelas
+                </div>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {rosterDetail.map((wb) => {
+                    const hadir = sudahHadir(wb);
+                    return (
+                      <div
+                        key={wb.id}
+                        title={wb.nama}
+                        className={`flex min-h-[3.25rem] items-center justify-center rounded-xl border px-1.5 py-2 text-center text-[11px] font-semibold leading-tight transition-colors ${
+                          hadir
+                            ? "border-emerald-600 bg-emerald-500 text-white shadow-[inset_0_-3px_0_rgba(0,0,0,0.15)]"
+                            : "border-slate-300 bg-slate-200 text-slate-500 shadow-[inset_0_-3px_0_rgba(0,0,0,0.06)] dark:border-slate-600 dark:bg-slate-700 dark:text-slate-300"
+                        }`}
+                      >
+                        <span className="line-clamp-2 break-words">
+                          {wb.nama}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="flex justify-end pt-1">
               <button
