@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isInsidePresensiArea } from "../../utils/presensiLokasi";
 
 const PHOTO_WIDTH = 480;
@@ -19,6 +19,18 @@ const readInitialFlip = () => {
 // Wajib foto + lokasi sebelum bisa submit — itu inti bukti kehadirannya.
 const geoSupported =
   typeof navigator !== "undefined" && !!navigator.geolocation;
+
+// Pesan gagal lokasi sesuai penyebabnya, supaya pengguna tahu apa yang harus diperbaiki.
+// Kode 1 = izin ditolak, 2 = lokasi tidak tersedia, 3 = timeout.
+const pesanGagalLokasi = (err) => {
+  if (err?.code === 1) {
+    return "Izin lokasi ditolak. Izinkan lokasi untuk situs ini di pengaturan browser, lalu tekan Coba lagi.";
+  }
+  if (err?.code === 2) {
+    return "Lokasi perangkat tidak terdeteksi. Pastikan Layanan Lokasi aktif untuk browser (di Mac: Pengaturan Sistem > Privasi & Keamanan > Layanan Lokasi), lalu tekan Coba lagi.";
+  }
+  return "Lokasi belum didapat dalam waktu yang ditentukan. Pindah ke tempat dengan sinyal lebih baik, lalu tekan Coba lagi.";
+};
 
 const CaptureAttendanceModal = ({
   title,
@@ -71,18 +83,32 @@ const CaptureAttendanceModal = ({
       );
   };
 
+  // Ambil lokasi. Akurasi tinggi (GPS) sering gagal di laptop/Mac, jadi kalau gagal
+  // dan bukan karena izin ditolak, dicoba sekali lagi dengan akurasi biasa (Wi-Fi/jaringan).
+  // Dipanggil dari effect (mount) dan dari tombol "Coba lagi".
+  const requestLocation = (highAccuracy = true) => {
+    if (!geoSupported) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocationError("");
+        setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      },
+      (err) => {
+        if (highAccuracy && err?.code !== 1) {
+          requestLocation(false);
+          return;
+        }
+        setLocationError(pesanGagalLokasi(err));
+      },
+      {
+        enableHighAccuracy: highAccuracy,
+        timeout: highAccuracy ? 10000 : 15000,
+      },
+    );
+  };
+
   useEffect(() => {
-    if (geoSupported) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) =>
-          setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () =>
-          setLocationError(
-            "Gagal mengambil lokasi. Aktifkan izin lokasi lalu coba lagi.",
-          ),
-        { enableHighAccuracy: true, timeout: 10000 },
-      );
-    }
+    requestLocation(true);
     startCamera();
     return () => {
       streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -229,7 +255,19 @@ const CaptureAttendanceModal = ({
             </p>
           )}
           {geoSupported && locationError && (
-            <p className="text-xs text-rose-600">{locationError}</p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-xs text-rose-600">{locationError}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLocationError("");
+                  requestLocation(true);
+                }}
+                className="shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Coba lagi
+              </button>
+            </div>
           )}
           {geoSupported && !locationError && !location && (
             <p className="text-xs text-slate-400">Mengambil lokasi…</p>
