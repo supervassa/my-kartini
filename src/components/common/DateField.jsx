@@ -83,6 +83,9 @@ const DateField = ({
   const wrapRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState("days"); // "days" | "years"
+  // Tahun pertama di kisi tahun (16 tahun per halaman). Dipisah dari view supaya
+  // panah geser halaman tahun, bukan bulan.
+  const [yearStart, setYearStart] = useState(0);
 
   const today = new Date();
   const sel = parseISO(value);
@@ -137,6 +140,21 @@ const DateField = ({
     });
   };
 
+  // Panah kiri/kanan: geser bulan di tampilan hari, geser 16 tahun di tampilan tahun.
+  const shiftNav = (delta) => {
+    if (mode === "years") setYearStart((s) => s + delta * 16);
+    else shiftMonth(delta);
+  };
+
+  const toggleYears = () => {
+    if (mode === "days") {
+      setYearStart(view.y - 7);
+      setMode("years");
+    } else {
+      setMode("days");
+    }
+  };
+
   const firstDow = new Date(view.y, view.m, 1).getDay();
   const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
   const cells = [];
@@ -153,7 +171,7 @@ const DateField = ({
     d && sel && sel.y === view.y && sel.m === view.m && sel.d === d;
 
   const years = [];
-  for (let i = 0; i < 16; i += 1) years.push(view.y - 7 + i);
+  for (let i = 0; i < 16; i += 1) years.push(yearStart + i);
 
   return (
     <div className="relative" ref={wrapRef}>
@@ -196,14 +214,14 @@ const DateField = ({
           <div className="flex items-center justify-between mb-2">
             <button
               type="button"
-              onClick={() => shiftMonth(-1)}
+              onClick={() => shiftNav(-1)}
               className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <FontAwesomeIcon icon={faChevronLeft} className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => setMode((m) => (m === "days" ? "years" : "days"))}
+              onClick={toggleYears}
               className="px-2 py-1 rounded-lg text-sm font-bold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               {mode === "days"
@@ -212,7 +230,7 @@ const DateField = ({
             </button>
             <button
               type="button"
-              onClick={() => shiftMonth(1)}
+              onClick={() => shiftNav(1)}
               className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <FontAwesomeIcon icon={faChevronRight} className="w-3.5 h-3.5" />
